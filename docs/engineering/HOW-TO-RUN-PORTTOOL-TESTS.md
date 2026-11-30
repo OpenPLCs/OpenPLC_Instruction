@@ -125,6 +125,8 @@ go run ./TestCase/board/aging --port COM12 [--stlink <序列号>]
 
 `--only fail` 走不合格：① ② 之后经控制口直接改写任务为 60 秒、只一项温度、判据不可能过（`ch1[1]` 在 1000–2000，即 100–200 ℃），关掉测试用的 PortTool（没人占着控制口，就没有命令会打断老化；开着的页面每几秒经 `/api/conn` 读一次板子时间，暂停工位挡不住），人断电上电，RS232 一直插着。判据：跑完 `done=1`、`passed=0`、`fails` ≥ 1、`first_code=1`；LED3 取 10 秒，亮的占 1–25 %（闪码 1：2.4 s 里亮 0.2 s）；接着重新打开 PortTool，认回板子，③ 判不合格（原因「老化不过」），方块 LED3 亮。最后清掉任务、灭灯。约 5 分钟、人动手 1 次（拔插 RS232 由完整那一轮验）。
 
+`--only short` 走合格的短老化：模板老化时长改成 `3m`，① ② 照常写任务（`secs=180`），之后同 `--only fail` 关掉测试用的 PortTool、人断电上电、RS232 一直插着。判据：跑完 `done=1`、`passed=1`、`fails=0`；LED3 取 8 秒全亮；重新打开 PortTool 认回板子，③ ④ 过、停在 ⑤ 等条件，③ 的报告通过、板上任务清掉。约 6 分钟、人动手 1 次。断电接着算要等 10 分钟一次的进度记录，只由完整那一轮验。
+
 前提同 T4-08（面板关掉、板上接着控制口和 ST-Link），用同一种独立 PortTool 和模板（老化 1 小时）。板子不是当前工装固件时先按「烧写」。`Output/fixture/` 的 elf 要和板上版本一致：老化变量的地址从它取。约 1.5 小时；要人动手时打 `>>> ACTION:`、Windows 上同时念出来，人做完由代码经 ST-Link 或方块状态看出来，不用按回车；每一步最多等人 30 分钟。退出码同 T4-08。
 
 老化中 RS232 拔着，所以经 ST-Link（`mode=HOTPLUG`，不停核）读 `porttool_age.c` 的 `running`、`done`、`passed`、`elapsed_ms`、`rounds`、`fails`、`n_items`、`task_secs`，LED3 读 PE2 的输出寄存器。

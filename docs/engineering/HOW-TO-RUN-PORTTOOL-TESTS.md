@@ -23,6 +23,8 @@ TestCase/test.sh all        # go test（含面板词典检查）/ go vet / T4-01
 
 T4-02 是 `go run` 的程序（chromedp 驱动 Chrome），不是 `go test`：它要 `--port`、要起 PortTool 和 Chrome、一跑几分钟，所以 `go test ./...` 只编译它不跑它。
 
+`--only 组,组` 只跑那几组检查，页面语法和登记控制口两段每次都跑；不带就是全量。改了哪个端口或窗口就跑它那几组，全量由用户定（用户 2026-11-30：「难道每次完成后，都要全量t4-02跑一遍么」）。组名不带参数跑 `--only list` 列出。
+
 按段排；布局和各块的定义见 [PORTTOOL-FLOW.md](../modules/M4/PORTTOOL-FLOW.md) C.3.6，AI / AO 见 C.3.2。
 
 | 段 | 判据 |

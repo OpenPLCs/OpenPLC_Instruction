@@ -1152,7 +1152,7 @@ flowchart LR
 | 端口结论 | 有一项（多路的项看每一路）不过就不过；全过才过；有没判的项就是「未判」。KNX 只记录的诊断（`knx.bus`、`knx.frames`）和判据方案里没有判据的断开恢复项不算进端口结论；有判据的断开恢复项同其他项 | 决策 103；[决策 150](../../tables/DECISIONS.md)「限值」 |
 | 断开恢复 | `<口>.recover`，做法见下面「断开恢复」 | [决策 150](../../tables/DECISIONS.md) |
 | 问人 | 通用接口：`GET /api/ask` 读当前问题，`POST /api/ask {"id", "yes" \| "value" \| "stop"}` 回答；一次只有一个问题，页面在卡片外的固定框里问；`kind` 是 `wait` 的问题不要人填，只有「停止」，由板子的读数结束（`din.level` 人工逐路走） | 卡片随结果重画，输入框放里面会被冲掉 |
-| 接口 | `POST /api/lib/start {"stage", "duration": "once" \| "1"–"4" \| "forever", "items": [{"id", "on", "params", "peer"}]}`；`GET /api/lib` 读进度和结果（运行中页面每 0.5 s 读一次，读完重画；鼠标按着时等松开再画，不然按下和松开落在新旧两个元素上，这次点击就丢了）；`POST /api/lib/stop` 停。只有研发测试调它；工装完整测试走 `/api/full/start`（C.3.3） | 一个排程 |
+| 接口 | `POST /api/lib/start {"stage", "duration": "once" \| "1"–"4" \| "forever", "items": [{"id", "on", "params", "peer"}]}`；`GET /api/lib` 读进度和结果（运行中页面每 0.5 s 读一次，读完重画）；`POST /api/lib/stop` 停。只有研发测试调它；工装完整测试走 `/api/full/start`（C.3.3） | 一个排程 |
 | 工装完整测试 | 第 2 步经 `Server.RunItems`（`stagecfg.go` 的 `ItemRunner`）走同一套排程，结果同样上卡片 | 一份执行逻辑 |
 | 模拟板 | 不开任何真串口、不找真 USB CDC：要这两种对端的项不过（电脑这头的数是空的）或出错（没绑转换器）。TCP 对端照开，连的是模拟板在 127.0.0.1 开的桥（用户 2026-11-23 定） | 模拟板自己演对端，开真口会碰到工位上别的东西；127.0.0.1 只连本机 |
 

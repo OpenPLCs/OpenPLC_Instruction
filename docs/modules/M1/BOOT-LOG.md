@@ -72,7 +72,7 @@ bootloader 和 app 开机各查一次：头的 `magic` / `check` 对、从 `tail
 | 初始化 | `main()` 里 `SCB_InvalidateDCache()` 之后、第一个 `printf` 之前调 `boot_log_init(cold)`，`cold` = 锁存的复位原因含 POR。不能更早：写完要按地址清 cache 行，D-cache 的 RAM 没初始化时按地址操作会 BusFault |
 | `printf` | `__io_putchar` 写 SWO（ITM），同时按行攒进缓冲，遇换行加 `[BL]` 前缀写一条；空行不写，满 200 字节先写 |
 | 跳 app 前 | `server_jump_to_app()` 把没换行的半行写掉 |
-| 故障 | 故障处理先写一条 `[FAULT] <名字> pc= lr= cfsr= hfsr= bfar=`，再在 SWO 上打完整报告（报告的各行也作为 `[BL]` 进缓存） |
+| 故障 | 故障处理只写一条 `[FAULT] <名字> pc= lr= cfsr= hfsr= bfar=`，不再打完整报告（故障时 `printf` 自己可能再出故障）；同时记进「最后一次故障」，然后故障停机：输出全关、LED3 故障闪、等人处理，不自动复位（决策 208，[BOOT-SEQUENCE.md](BOOT-SEQUENCE.md)「最后一次故障」「故障停机」）。缓存还没初始化（上电后锁存复位原因之前）时不写这一条 |
 | 不阻塞 | 写缓存只关中断拷贝，SWO 每字符最多等 1000 次；没有 USB、UART 参与 |
 
 ## 读出

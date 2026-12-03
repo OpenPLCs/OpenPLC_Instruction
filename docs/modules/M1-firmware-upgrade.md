@@ -290,6 +290,7 @@ flowchart TD
 | **R1-43** | 日志与诊断 | bootloader 不往 RS232 端子写任何东西（死机时也不写）；日志走 USB 口（同一个口设成 1200 波特时进 IAP 模式，决策 176），电脑打开 USB 口之前的输出存在 SRAM4 的开机缓存里；故障信息存进复位后不丢的内存（格式见 [BOOT-LOG.md](M1/BOOT-LOG.md)），SWO 保留给开发；**USB 初始化失败、不枚举或没人读时，开机、跳进 app、经网口上传都不受影响**（用户 2026-10-17）（决策 147） | 手工：复位后 12 s 内 RS232 端子收 0 字节；不插 USB 开机、经网口上传；死机记录见 `T3-26`。USB 不枚举这一种造不出来，不测 | ✅ |
 | **R1-44** | 入口通道 | 板子停在 bootloader 里时，电脑经 USB 打开板子的串口或经网口单独给板子发请求，LED3（PE2）快闪约 2 s；广播发现不闪（[决策 161](../tables/DECISIONS.md)） | 手工：两块板都停在 bootloader，经 USB 和网口各找一次，看哪块闪 | ✅ |
 | **R1-45** | 会话 | USB 上传到一半主机关口或拔线，bootloader 丢掉这次会话；不复位就能再传（TCP 断开早就这样，R1-16） | `T1-39`（拔线）；杀掉 IAPTool 那条手工：经 USB 上传到一半杀掉，不复位直接再传一次 | ✅ |
+| **R1-46** | 日志与诊断 | 出故障照 PLC 的做法停机，不自动恢复：bootloader（含上传模式）、工装镜像、用户程序都一样，输出全关、LED3 故障闪、记下「最后一次故障」（按复位键后还在），等人按复位键或断电；看门狗复位后不自动启动用户程序，停在上传模式（决策 208） | `T1-40`（故障记录）；故障时输出全关、LED3 闪、看门狗后停在上传模式还没有用例，没上板验过 | 🟡 |
 
 **共 45 条。其中 35 条有测试用例直接测它，10 条没有。**
 
@@ -370,6 +371,7 @@ M1 的上板用例和契约用例在 `$TEST` 跑；部件测试的命令前写�
 | `T1-37` | `R1-39` | 开机输出置 0，经真 bootloader 跳进 app 之后仍是 0；BOR 检查 | 当前 `$BOOT` 工作区编出的 bootloader + 不碰这些脚的 `SystemLED`：`HAL_Init()` 入口（`safe_outputs_init()` 刚做完）、`server_jump_to_app()` 入口、app 的 `Reset_Handler` 入口（`HAL_DeInit()` 后又置了一次）、`setup()` 入口、app 跑满 20 s 时各读一次 GPIO，11 个脚（DO1–DO8、PA4、PA5、PB14）都是推挽输出、`ODR` 为 0。BOR：选项字节 `BOR_LEV` 为 0 时串口有那行警告，用选项字节编程序列改成 3 后没有 ¹² | `python host/renode/boot_outputs.py` | Renode，进 selfcheck（`--quick` 跳过） | ✅ |
 | `T1-38` | `R1-40` | 烧录前比版本 | 板上 app 报 `9.9.9` 时传 `1.0.0`：IAPTool 拒绝，板子一个字节没收；加 `--force` 放行并烧成；紧接着再 `--force` 被拒（`force flash has already been used once`） | `python host/fakeboard/run_lifecycle.py --only T1-38` | 替身（真 bootloader 代码 + 真 IAPTool，经网口）；CDC 那支只在真板子上验过（2026-11-09，旧版被拒），IDE 菜单那条走真板子 | ✅ |
 | `T1-39` | `R1-45` | USB 上传到一半拔线，插回后不复位再传 | 经 USB 传 1 MB 的 `onboard/usb_unplug/BigImage`，传完 3 块时挂起 IAPTool、语音提示人拔线；口消失后放 IAPTool 退出、提示插回；插回后板子仍报 `BOOTLD`，不复位经 USB 再传成功 | `python tools/run_usb_unplug_reupload.py` | 真板子，要人拔插（语音提示）；测不到断电、只断数据线不断电源的情况 | ✅ |
+| `T1-40` | `R1-46` | 「最后一次故障」记录 | 真的 `IAPServer/boot_fault.c` 在主机上对一块数组跑：上电锁存前出故障先把交接区 32 字节清零再写、不读；锁存后出故障不动 0–23 字节；记录读回类型和 PC；看门狗记 PC 0；PC、标记、保留字节、类型任一不对都读成「没有记录」；冷启动清零后读成「没有记录」；类型名和 `pt.run reset.cause` 一致 | `$BOOT/tests` 下 `ctest --preset host -R T1-40` | 只测记录格式和读写；测不到真故障时停机、输出和 LED3 | ✅ |
 
 **共 45 条**（`T1-18a`–`T1-18g` 是一族七种情况，原先压成一个 `T1-18`；`T1-18c` 2026-10-03 作废）。
 

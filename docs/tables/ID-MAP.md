@@ -17,11 +17,11 @@
 
 | 编号 | 是什么 | 条数 | 定义在哪 |
 |---|---|---|---|
-| `R1-01`–`R1-45` | 需求（一句可判定的话） | 45 | [M1-firmware-upgrade.md](../modules/M1-firmware-upgrade.md) |
+| `R1-01`–`R1-46` | 需求（一句可判定的话） | 46 | [M1-firmware-upgrade.md](../modules/M1-firmware-upgrade.md) |
 | `R2-01`–`R2-04` | 需求（一句可判定的话） | 4 | [M2-ownership.md](../modules/M2-ownership.md) |
 | `R3-01`–`R3-26` | 需求（一句可判定的话） | 26 | [M3-app-runtime.md](../modules/M3-app-runtime.md) |
 | `R4-01`–`R4-03` | 需求（一句可判定的话） | 3 | [M4-production-fixture.md](../modules/M4-production-fixture.md) |
-| `T1-01`–`T1-17` `T1-18a`–`T1-18g` `T1-19`–`T1-39` | 测试用例 | 45 | [HOW-TO-RUN-TESTS.md](../engineering/HOW-TO-RUN-TESTS.md)、[M1-firmware-upgrade.md](../modules/M1-firmware-upgrade.md) |
+| `T1-01`–`T1-17` `T1-18a`–`T1-18g` `T1-19`–`T1-40` | 测试用例 | 46 | [HOW-TO-RUN-TESTS.md](../engineering/HOW-TO-RUN-TESTS.md)、[M1-firmware-upgrade.md](../modules/M1-firmware-upgrade.md) |
 | `T2-01`–`T2-36` | 测试用例 | 36 | [HOW-TO-RUN-TESTS.md](../engineering/HOW-TO-RUN-TESTS.md)、[M2-ownership.md](../modules/M2-ownership.md) |
 | `T3-01`–`T3-27` | 测试用例 | 27 | [HOW-TO-RUN-TESTS.md](../engineering/HOW-TO-RUN-TESTS.md)、[M3-app-runtime.md](../modules/M3-app-runtime.md)、[ACCEPTANCE-CHECKLIST.md](ACCEPTANCE-CHECKLIST.md) |
 | `T4-01`–`T4-09` | 测试用例 | 9 | [M4-production-fixture.md](../modules/M4-production-fixture.md) |

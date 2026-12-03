@@ -81,12 +81,40 @@ STM32_Programmer_CLI -c port=SWD -ob BOR_LEV=3
 
 2026-11-11 在板子 UID …0039 上跑过：`OPTSR_CUR` 从 `0x0BC6AAF0` 变成 `0x0BC6AAFC`，复位后开机日志里不再有那行警告。
 
+⚠️ STM32CubeProgrammer 2.24.0 上这条命令不生效：写完校验报 `Expected value for Option Byte "bor_lev": 0x3, found: 0x0`，连接方式换成默认、`UR`、`HOTPLUG` 都一样（2026-12-03，板子 …3938）。改用板卡包自带的 OpenOCD（`Arduino15/packages/OpenPLC_Alpha/tools/xpack-openocd/<版本>/`）：
+
+```
+openocd -s <openocd>/openocd/scripts -f interface/stlink.cfg -f target/stm32h7x.cfg -c init -c "reset halt" -c "stm32h7x option_write 0 0x20 0x0000000C 0x0000000C" -c "stm32h7x option_read 0 0x1c" -c "reset run" -c shutdown
+```
+
+读回 `0x5200201c` 的第 3:2 位是 `11` 就对了；同一块板上 CubeProgrammer 2.24 再读也显示 `BOR_LEV: 0x3`。
+
 ## 复位原因交给 app（决策 80）
 
 bootloader 开机先读走并清掉 `RCC->RSR`，app 再读它就是空的。所以 `boot_handoff_take()` 把这次锁存的原值
 写进 SRAM4 交接区第 16–23 字节（原值 + 校验），app 用 `boot_handoff_published_reset_rsr()` 读，
 板卡包 `OpenPLC_Ports` 的 `openplcResetCause()` 把它译成「看门狗 / 上电 / 复位键 / 软件复位……」。
 上游 `IWatchdog::isReset()` 读的是 `RCC->RSR`，在本板上永远是 false，不要用它。
+
+## 最后一次故障（决策 208）
+
+出故障停机时（bootloader、工装镜像、用户程序都一样），把这次故障记进 SRAM4 交接区第 24–31 字节；按复位键后还在，断电清空（`$BOOT/IAPServer/boot_fault.{c,h}`，板卡包 `cores/arduino/stm32/` 同一份）：
+
+| 字节 | 内容 |
+|---|---|
+| 24–27 | 故障时压栈的 PC；看门狗复位记 0 |
+| 28–31 | 高 8 位 `0xFA`；接下来 8 位是 PC、类型的 CRC-8（多项式 0x07）；再 8 位类型（1 HardFault、2 MemManage、3 BusFault、4 UsageFault、5 Watchdog）；低 8 位保留，写 0 |
+
+| 事 | 做法 |
+|---|---|
+| 冷启动 | 掉电后 SRAM4 和它的 ECC 是乱的，第一下只能写：`boot_handoff_latch_reset_cause()` 锁存到上电复位时就把整个 32 字节清零，此后整个上电周期都能读 |
+| 锁存之前就出故障 | 故障处理看 `RCC->RSR` 还带着上电复位标志，就先把 32 字节清零再记，也不写开机日志（日志缓存还没初始化，读它会出 ECC 错） |
+| 看门狗复位 | bootloader 看锁存的复位原因带 IWDG / WWDG，就记一条 Watchdog，不跳 app，按上传模式（各通道）开服务 |
+| 读出 | 工装 `pt.run reset.cause` 的 `fault=` `fpc=`；没有记录时 `fault=none` |
+
+## 故障停机（决策 208）
+
+`$BOOT/IAPServer/fault_stop.{c,h}`（板卡包 `cores/arduino/stm32/` 同一份）：关中断；DO1–DO8、AO1 / AO2 的 VIN、KNX_TX 和继电器 RY1–RY6 都配成推挽输出拉低；LED3（PE2）亮约 0.2 s、灭约 1.8 s 循环，用 SysTick 查询计时（不开它的中断），时钟取 `SystemCoreClock`，不在 8–480 MHz 之间就按 HSI 64 MHz。只动寄存器，不靠 HAL、`.data` 之外的东西，`main()` 之前出故障也能用。
 
 ## 交接记录为什么放 SRAM4，不放 RTC 备份寄存器
 

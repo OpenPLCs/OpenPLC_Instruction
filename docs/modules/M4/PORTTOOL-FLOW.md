@@ -106,7 +106,7 @@ flowchart TB
 | `sd.put` / `sd.get` / `sd.ls` / `sd.rm` / `sd.eject` | `ok` `name` `size` `crc` `count` `error` | 卡上 `PORTTOOL` 文件夹的文件传递，数据走网口或 USB，见 B.11（决策 120） |
 | `eth.link` | `found` `addr` `id` `link` `autoneg` `speed` `fd` `bsr` `scsr` `mdio_errors` | 只经 MDIO 读 PHY，不起 lwIP；`found=0`（没有 PHY，板子坏）和 `link=0`（多半没插线）分开报 |
 | `rs485.pins` | `checked` `busy` `dir_low` `tx_low` `dir_high` `tx_high` `follows` | PD4（/RE、DE）和 PD5（TX）当普通 GPIO 拉低、拉高各读回一次，什么都不用接；RS485 会话在跑时只回 `checked=0 busy=1` |
-| `reset.cause` | `cause` `rsr` | 板子上次为什么起来：`POR` / `PIN` / `IWDG` / `WWDG` / `SOFT` / `BOR`，`rsr` 是 RCC->RSR 原值 |
+| `reset.cause` | `cause` `rsr` `fault` `fpc` | 板子上次为什么起来：`POR` / `PIN` / `IWDG` / `WWDG` / `SOFT` / `BOR`，`rsr` 是 RCC->RSR 原值。`fault` 是这次上电以来最后一次故障停机的类型（`none` / `HardFault` / `MemManage` / `BusFault` / `UsageFault` / `Watchdog`），`fpc` 是它的 PC（看门狗是 0）；`fault=none` 时不带 `fpc`（决策 208） |
 | `vref` | `src` `mv` `ok` | 模拟基准：`src=int`（片内 VREFBUF 2.5 V，开机默认）或 `src=ext`（VREFBUF 高阻，VREF+ 由外部接入），不带 `src` 只报当前。切换后重量一次 VREF+（`mv`），`ok` 同 `!ain` 的 `ok`。见 B.4「外部基准」（[决策 158](../../tables/DECISIONS.md)） |
 | `lse` | `drv` `ready` `start_ms`，失败时多 `fallback` | 32.768 kHz 晶振的驱动档：不带 `drv` 只报当前；`drv=low\|mlow\|mhigh\|high` 先关 LSE、设档、再开，计起振用时（最长 5 s），起不来就回 `mlow` 重起并报 `fallback=mlow`。RTC 停走起振那几秒，日期时间不清零。**选的档复位后还在**（LSE 靠电池一直开着，开机改不动），测完切回 `mlow`（[决策 159](../../tables/DECISIONS.md)） |
 | `lse.freq` | `ready` `hz` `ppm` `ms` | 32.768 kHz 晶振的频率：TIM16 的 TI1 接 LSE，每 8 个 LSE 周期捕获一次，累计约 1 s（`ms`）的定时器计数算出 `hz`（三位小数）和相对 32768 Hz 的 `ppm`（两位小数）。定时器时钟由 25 MHz 主晶振经 PLL 来，**主晶振的误差也算在里面**，所以只记录不判。LSE 没在跑时只回 `ready=0`（[决策 160](../../tables/DECISIONS.md)） |

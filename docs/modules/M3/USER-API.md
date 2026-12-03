@@ -18,6 +18,6 @@
 
 **认出是哪块板**：Arduino IDE 2 端口下拉框里选中板子（USB 口或网口），或电脑经 USB 打开板子的串口、经网口单独给板子发请求时，LED3（`PE2`）快闪约 2 s，然后 `PE2` 回到原来的模式和电平；这 2 s 里 sketch 对 `PE2` 的改动在结束时生效，不用让出这个脚。IDE 端口列表里板子的 COM 口旁标出 `OPEN-PLC`（`R3-25`，[M3](../M3-app-runtime.md)）。选中即闪靠板卡包装进 IDE 的扩展，装或升级板卡包后重启一次 IDE 才生效（决策 177）。
 
-**故障处理**：core 的 `HardFault_Handler` 等四个是弱定义，把故障写进开机日志后复位；sketch 自己定义同名函数就用 sketch 的（2026-10-18 编译核实）。
+**故障处理**：core 的 `HardFault_Handler` 等四个是弱定义，出故障时照 PLC 的做法停机：写开机日志、记「最后一次故障」、输出全关、LED3 故障闪（亮约 0.2 s、灭约 1.8 s），**不自动复位、不重跑 sketch**，等人按复位键或断电（决策 208）；sketch 自己定义同名函数就用 sketch 的（2026-10-18 编译核实）。看门狗复位后 bootloader 也不再自动启动 sketch，停在上传模式等人（决策 208）。
 
 **不动的**：跨仓镜像（[ARCHITECTURE.md](../../repo/ARCHITECTURE.md) 镜像表，P2 查）、两个 `*_Autostart.h` 的文件名、`OPENPLC_APP_VERSION`。

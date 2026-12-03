@@ -81,7 +81,7 @@
 | 1 | MAC 从 UID 派生的算法 | bootloader `LWIP/Target/ethernetif.c`（USER CODE MACADDRESS 块）<br>core `libraries/OpenPLC_Net/src/ethernetif.c` | P2 |
 | 2 | 发现回复限流 `discovery_reply_allowed()` | bootloader `IAPServer/udp_server.c`<br>core `libraries/OpenPLC_IAP/src/udp_server.c` | P2（上限 + 窗口两项）。⚠️ **只比数值，不比注释** —— 两边的解释 2026-09-16 已经分叉（core 那份丢了「at 115200 baud」） |
 | 3 | 身份字符串格式 `name_uid_role_<卡包版本>_<app版本>`（五段，`_` 分隔，任何字段都不能含 `_`）。bootloader 那一份第 5 段固定填 `-`（它不知道装的是哪一版 sketch） | bootloader `IAPServer/IAP_server.c` 的 `iap_identity_string()`<br>core `libraries/OpenPLC_IAP/src/udp_server.c`<br>tool `IAP_Ether.go` 的 `parseBoardInfoFromReply`、`IAP_CDC.go` | P2 |
-| 4 | SRAM4 交接记录 `boot_handoff_t`，以及第 16–23 字节 bootloader 发布给 app 的复位原因（决策 80） | bootloader `IAPServer/IAP_boot_handoff.{c,h}`<br>core `cores/arduino/stm32/IAP_boot_handoff.{c,h}` | P2 |
+| 4 | SRAM4 交接记录 `boot_handoff_t`，以及第 16–23 字节 bootloader 发布给 app 的复位原因（决策 80）。第 24–31 字节是「最后一次故障」（决策 208），bootloader 和 app 都写 | bootloader `IAPServer/IAP_boot_handoff.{c,h}`<br>core `cores/arduino/stm32/IAP_boot_handoff.{c,h}` | P2 |
 | 5 | 上传锁的文件名和过期时间 | tool `uploadlock.go`<br>core `tools/discovery/network_discovery.go` | P2（两项） |
 | 6 | 机器 ID（UID）的字节序与十六进制格式 | bootloader `IAPServer/iap_keyderive.c`<br>core `libraries/OpenPLC_IAP/src/iap_keyderive.c` | P2 比两个函数的**规范化正文**（2026-09-22 补上，此前完全没查）。⚠️ 不比整个文件 —— `#include` 两边本来就不同（`main.h` / `Arduino.h`） |
 | 7 | 证书线格式（128 字节，签名覆盖前 64） | bootloader `IAPServer/iap_cert.h`<br>core `libraries/OpenPLC_IAP/src/iap_cert.h`<br>tool `iapcert/iapcert.go` | P2（长度 + 签名前缀两项） |
@@ -99,6 +99,7 @@
 | 20 | **`openplc_log` 读开机日志**：请求解析、回答格式（首行 `log <next> <more>`、每条一行、整包 ≤ 1024 字节）、限流每秒 20 个回答（[IAP-PROTOCOL.md](../modules/M1/IAP-PROTOCOL.md)「`openplc_log`」，决策 148） | bootloader `IAPServer/udp_server.c`<br>core `libraries/OpenPLC_IAP/src/udp_server.c` | P2：`log_read_reply_allowed`、`log_read_line`、`log_read_reply` 规范化正文，`LOG_READ_*` 三个常量，`log_read_ctx_t`，请求的匹配条件。**2026-10-17 新增** |
 | 21 | **只读查询** `getuid` `getpubkey` `getowner` `getapprevoked`：回答文本、限流每秒 20 个回答（[IAP-PROTOCOL.md](../modules/M1/IAP-PROTOCOL.md)「只读查询」，决策 148）；app 读扇区 15 最新 metadata 的扫法（metadata 区起止地址、记录类型 `M`、一条 7 格、格大小） | bootloader `IAPServer/udp_server.c`（`IAP_server.c` 的 TCP / CDC 也调它）、`IAPServer/bootloader_state.c`<br>core `libraries/OpenPLC_IAP/src/udp_server.c`、`fw_meta_ro.c` | P2：`iap_query_reply`、`query_reply_allowed` 规范化正文，`QUERY_*` 两个常量，UDP 上的分派，metadata 扫法的五个常量。**2026-10-17 新增** |
 | 22 | **板子 USB 序列号的算法**：芯片 UID 三个字 → `%08X%04X`（第 0、2 字之和；第 1 字的高 16 位） | bootloader `USB_DEVICE/App/usbd_desc.c` 的 `Get_SerialNum()`（CubeMX 生成，工装固件同一份）<br>test `tools/common.py` 的 `board_usb_serial()`<br>porttool `src/ptpanel/` 按 UID 选板子 USB 的那个函数（决策 163） | P2：三边各自归成「哪两个字相加、哪个字取高几位、几位十六进制」再比。**2026-10-23 新增** |
+| 23 | **最后一次故障和故障停机**（决策 208）：SRAM4 第 24–31 字节的格式；停机时关哪些输出、LED3 怎么闪 | bootloader `IAPServer/boot_fault.{c,h}`、`IAPServer/fault_stop.{c,h}`<br>core `cores/arduino/stm32/boot_fault.{c,h}`、`cores/arduino/stm32/fault_stop.{c,h}` | P2：四个文件逐字节相同 |
 | 10 | **物理网卡判定** —— 排掉没 up 的、回环、点对点（VPN tun）、无 MAC 的，再按操作系统分类虚拟网卡 | core `tools/discovery/network_discovery.go` 的 `isPhysicalInterface()` + `iface_{windows,linux,darwin}.go`<br>tool `netiface/` | P2。**2026-09-18 新增** —— 决定见 `$PROD/docs/tables/DECISIONS.md` 第 51 条 |
 
 > ✅ 每条由谁查见最后一列；只有第 9 条的 HID indices 只靠人。

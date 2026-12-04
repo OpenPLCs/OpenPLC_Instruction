@@ -1955,7 +1955,8 @@ app 侧 **RNG 句柄归 `OpenPLC_Net`**（对外 `openplc_rng_words()`），`Ope
 
 | 事 | 定案 |
 |---|---|
-| 端口 | 面板先绑 `127.0.0.1:65432`，绑不上（被占用或被 Windows 保留）就让系统给一个空闲端口，照旧把地址打在窗口里 |
+| 端口 | 面板先绑 `65432`，绑不上（被占用或被 Windows 保留）就让系统给一个空闲端口，照旧把地址打在窗口里 |
+| 绑哪个网卡 | 原来只绑 `127.0.0.1`；决策 215 改成绑 `0.0.0.0`（所有网卡），让局域网里别的电脑也能打开。端口固定这条不变。测试专用实例仍只绑 `127.0.0.1`（决策 214） |
 
 **理由**：地址固定，浏览器书签和收藏能一直用。
 
@@ -3388,3 +3389,56 @@ bootloader 仓每个版本建 GitHub release，附 `OpenPLC_BootLoader-<版本>.
 **理由**：用户 2026-12-04：「所有的端口都看下，哪些还是被设置成互斥的了」——DO 的 PWM 表和输出表原来不能同时输出。看过固件后确认一个 dout 会话就能逐路混跑三种模式，合成一张表后一个「输出」全驱动。
 
 **什么情况下重开**：逐路混 PWM 和翻转在真板子上时序互相影响时。
+
+## 213 · 接不上板子：状态只给一个短词，细节藏在「?」里，按原因各说各的
+
+2026-12-04 定。接线登记（研发连接区和大屏工位：`$PORTTOOL/src/ptpanel/line.go`、`web/js/gear.js`、`line.js`、`connzone.js`）和控制口「自动找」（`src/ptpanel/match.go`、`src/ptmatch`）里，每种情形在方块 / 行 / 结果行上**只给一个短词**，说准到底是什么事；短词边上一个小「?」（`web/js/gear.js` 的 `Qmark`，样式 `panel.css` 的 `.qmark` / `.qtip`），鼠标移上去、键盘聚焦或触屏点一下才显示具体原因（口名、系统错误原文、该查什么）。**只在真能确定时才说「没有工装固件」**。
+
+| 情形 | 判断 | 短词（键） | 「?」里（键） | 出路 |
+|---|---|---|---|---|
+| 还没选控制口 | `x.control==""` | 无（`line.st.nocontrol`） | `line.why.no_control`（原有） | 点工位登记接线 |
+| 占用 | `s.Open` 报错，错误码是占用 / 拒绝访问（`serialx.ClassifyOpen==OpenInUse`：Windows `ERROR_ACCESS_DENIED`、unix `EBUSY/EACCES`） | 占用（`line.st.inuse`） | `line.why.inuse`：口名 + 系统错误 + 多半被别的程序开着。**不给「烧写」** | 关掉占着口的程序 |
+| 打不开 | `s.Open` 报错，别的错误码（口没了 `ERROR_FILE_NOT_FOUND/ENOENT` 等） | 断开（`line.st.cantopen`） | `line.why.cant_open`：口名 + 系统错误 + 可能被拔了 / 驱动问题。**不给「烧写」** | 查转换器插没插、换 USB 口 |
+| 没应答 | 口开成功、没有字节回来（`!answered`） | 没应答（`line.st.noanswer`） | `line.why.no_answer`：线、电源、选错口、或没工装固件——**这儿分不清**，ST-Link 读芯片能看出来 | 查线/电/口，或 ST-Link 读 |
+| 不是工装固件 | 有字节回来、认不出 pt.id（`answered && !fixture`） | 非工装（`line.st.notfixture`） | `line.why.not_fixture`：可能是用户程序或 bootloader 升级模式的输出 | 要测先烧工装固件 |
+| 空片 | 没应答且 ST-Link 读出扇区 0 全 FF（`Blank()==true`） | 空片（`line.st.blank`） | `line.why.blank`：空片 | 烧工装固件 |
+| 芯片上有东西但认不出 | 没应答且 ST-Link 读出不空（`Blank()==false`） | 没应答（`line.st.noanswer`） | `line.why.chip_other`：芯片不空，但分不清工装没应答 / 用户程序 / bootloader | 烧工装固件可让它变工装板 |
+| 版本旧 / 新 | pt.id 应答、版本号不等本包（原有） | 版本旧 / 版本新（`line.st.oldfw` / `line.st.newfw`，徽标另写 `line.fw.old` / `line.fw.newer`） | `line.why.old_fw`（have/want） | 烧写 / 换成本包的 |
+
+短词各自是一个词：没选控制口「无」、占用「占用」、别的错误「断开」、开着但不应答「没应答」、有回话但不是工装「非工装」、空片「空片」、版本不符「版本旧 / 版本新」（用户 2026-12-04：「没选控制口就显示 无，打不开就显示 断开，不是工装固件改成 非工装，其他不变」）。占用和断开**按系统错误码分**，不靠匹配本地化的错误文字（`src/serialx/openfail.go` 的 `ClassifyOpen`）。固件版本徽标新增 `line.fw.unknown`（固件未知）：说不清芯片上是什么时不再写「没有工装固件」。原来一处多义的 `line.why.no_fw` 删掉。控制口「自动找」一个都没回时（`handleMatchControl`），结论一句短的（`go.match.ctl.none` / `none_busy`），把**打不开 / 占用**的口拎到最前（`{busy}`），逐口明细（`tried`）里占用写 `go.match.skip.in_use_err`、打不开写 `go.match.skip.open_failed`，由 `ptmatch.Tried.Kind` 分。
+
+**理由**：用户 2026-12-04：「接线这，到底是没有工装固件还是找不到板子.这必须指代明确，包括所有其他地方，该是什么问题就显示什么问题」；又「针对各情况，不用显示那么多，占用就是占用，断开就是断开，越简单明确越好，边上可以用一个小问号将具体原因隐藏，鼠标移上去才显示」。真实现场：第一个面板占着 COM3，第二个面板里登记的控制口打不开，却报「控制口没回答：板上没有工装固件」，板子其实有工装固件。根因是 `askID` 把「口打不开」和「没人应答」都当成 `ok=false`，调用方一律译成「没有工装固件」。
+
+**什么情况下重开**：以后真能经 ST-Link 读出芯片上工装固件的版本（现在只读空/不空）时，把 `line.why.chip_other` 细化成「芯片上是工装固件 vX，但控制口不应答」。
+
+## 214 · PortTool 单例：一台机器（每个登录用户）同一时刻只许一个面板
+
+2026-12-04 定。不管 exe 放在哪，一台机器上（按登录会话）同一时刻只许一个 PortTool 面板在跑（`$PORTTOOL/src/ptpanel/instance.go` 及 `instance_windows.go` / `instance_unix.go`、`panel.go` 的 `Serve`）。两个面板会抢串口，同一文件夹的两个还抢同一份 `stations.json` / `porttool_pagememo.json` / `porttool_ports.json`（COM3 现场：第一个藏在后台占着 COM3，第二个把板子报成「没有工装固件」）。
+
+- **锁**：操作系统级、按用户会话——Windows 命名互斥量 `Local\OpenPLC-PortTool-Panel`，Linux/macOS 对用户配置目录下 `PortTool/panel.lock` 加 `flock`。进程一死锁就由系统释放，崩溃不会卡住。
+- **地址记录**：拿到锁的面板把自己的地址写进用户配置目录 `PortTool/panel.addr`；第二个启动时读它、探一下还应没应答。崩溃留下的旧记录探不通就当没有——**锁（不是这记录）决定有没有面板活着，旧记录永不挡启动**。
+- **第二个启动**：不开面板、不碰任何串口、不改任何配置文件；打印一句清楚的话、指出正在运行的那个地址、（除非 `--no-browser`）在那个地址开浏览器，然后以非零码退出（`3`），脚本能发觉。
+- **命令行子命令**（`porttool ports` / `validate` / `run` / `version`）不进单例：它们不开面板。真要控制口而面板正占着时，`porttool run` 本来就会在开口那步报「串口被占用」（`serialx` 的错误照常往上抛）。
+- **测试数据目录**：面板认环境变量 `PORTTOOL_DATA_DIR`（`src/ptpanel/datadir.go`、`src/portmap`），把 `stations.json` 等状态写到它指的临时目录，不碰交付包 `Output/bin` 里的那份（以前 T4-02 跑一趟改掉过 1 号工位的控制口）。这**只挪文件位置**，不是单例开关、面板上没有、随 exe 发的 `plans/` 和固件镜像仍在 exe 旁。
+- **测试用专用实例（选 ii，用户 2026-12-04 改定）**：T4-02（`TestCase/host/porttool_panel`）和 `$TEST/host/renode/fixture.py --serve --panel` 用 `--test-instance` 开一个**测试专用实例**，站在人正在跑的 PortTool 旁边：它**不进单例**（既不被运行中的 PortTool 挡、也不挡别人、也不覆写 `panel.addr`）；**拒开真硬件**——只开 sim 和 `tcp:主机:端口` 板，真串口报「测试实例不开真串口」（`serialx.RefuseReal`，一个夹点盖住控制口 / USB 陪跑 / 方案串口对端 / CAN 适配器），不驱 ST-Link（`stlink.RefuseReal`，盖住烧写 / 读芯片 / 列探针），不连 KNX USB（`knxusb.RefuseReal`）；串口枚举（只读）照常；**必须给自己的数据目录**（`--data-dir` 或 `PORTTOOL_DATA_DIR`），没给就拒启动（`hasOwnDataDir`）；**只绑 127.0.0.1**（真面板开到局域网，测试实例不）；控制台打 TEST INSTANCE（时间、pid、地址、数据目录），浏览器标签和页面顶栏打「测试实例」（研发 / 大屏 / USB 三个页面都有，`gear.js` 的 `titleMark` 和 `#testbadge`），`/api/state` 用 `testInstance` 暴露给页面。可以同时开多个，各占一个空闲端口，从不用固定端口 65432（否则本机浏览器开 `127.0.0.1:65432` 会进到测试实例而不是真面板）。只在 `--help` 里以「给自动化测试用」列出，任何 UI 里没有。开关是 `--test-instance`（`src/cmd/porttool/main.go`、`ptpanel.Serve` 的 `testInstance`，硬件夹点在 `src/ptpanel/lanaddr.go` 的 `blockRealHardware`）。
+- **测试的 PortTool 编到别处**：T4-02 用 `start.sh tool --os <os> --out Output/build/t4-02` 把 PortTool 编到单独目录（`tools/ptbuild` 的 `--out`），不覆写、不锁住人正在跑的 `Output/bin/<os>/PortTool.exe`；因此测试架子（`TestCase/host/porttool_panel`、`fixture.py`）里「先关掉已开的 PortTool」那一条**已去掉**。测试架子照旧保证：面板不藏在后台（控制台输出进日志文件、路径打出来），每开一个面板都打出开始（时间、pid、地址、日志路径）和结束，用自己的临时数据目录。
+
+**理由**：用户 2026-12-04：「PortTool 做成单例，不许多个启动。」测试用专用实例（选 ii）是用户后来的决定：让 T4-02 能在人开着面板测板的同时跑，而专用实例拒开一切真硬件、只绑 127.0.0.1、有明显标记，不可能在真口上开出第二个面板。
+
+**什么情况下重开**：—。
+
+## 215 · 面板开放到局域网：绑所有网卡，没有登录
+
+2026-12-04 定。PortTool 面板**绑所有网卡**（`0.0.0.0`，照旧先用 65432、被占了换空闲端口，决策 118），局域网里别的电脑在浏览器里输 `http://<这台机器的 IP>:65432/` 就能打开，和本机一样操作板子。这推翻了原来只绑 `127.0.0.1` 的选择（决策 118 和 PORTTOOL-FLOW「绑 127.0.0.1」「防火墙」的注、`src/cmd/porttool/main.go` 帮助里「The panel listens on 127.0.0.1 only」那句）。
+
+- **没有登录、没有访问码、没有开关**（用户 2026-12-04：「你就直接局域网开放就行，不用访问码」）。同一局域网里的任何人都能打开面板、操作板子——开关输出、继电器、烧写，都能。
+- **Windows 防火墙**第一次启动会弹一次框，在**专用网络**上点允许即可（不加防火墙规则、不要管理员）。
+- **地址都显示出来**：控制台打本机地址 `http://127.0.0.1:<端口>/` 和每个「已启用、非回环」网卡的 IPv4 地址（如 `http://10.32.2.178:65432/`）；面板在研发页接线区的页脚（`connzone.js` 的 `PanelAddr`，不显眼的既有位置）也列出来，人能从屏幕上读到地址。地址清单由 `src/ptpanel/lanaddr.go` 的 `lanIPv4s` / `panelURLs` 从网卡枚举得出，经 `servePage` 注进每个页面（`PANEL_ADDRS`）。
+- **浏览器自动打开**和**单例的 `panel.addr` 记录**仍用 `127.0.0.1`（本机的事）。
+- **只对本机的事**：唯一在服务器桌面上动作的是**启动时自动开浏览器**——它只在启动时发生，不由任何网络请求触发，所以远程客户端碰不到它。面板没有「打开日志文件夹 / 在资源管理器里显示 / 启动程序」这类按请求在服务器机器上动作的处理器；SD 卡文件操作针对的是板子、不是服务器文件系统；页面拼给自己的链接用 `location`（`core.js` 的 `apiURL`、`EventSource` 都是相对地址），不写死 `127.0.0.1`。模拟板的 TCP 是**客户端**去连 Renode 的 `127.0.0.1`（`simboard.OpenPort` 的 `net.DialTimeout`），仍是回环，不受影响。
+- **多人多机同时开**：不加新锁；状态是轮询的，第二个客户端看到的是同一个正在跑的测试。不做多用户功能。
+- **测试专用实例**（决策 214）仍只绑 `127.0.0.1`。
+
+**理由**：用户 2026-12-04：「我在局域网里其他电脑上，能不能访问面板。我希望能」；「你就直接局域网开放就行，不用访问码」。工装面板是内网工具，硬件工程师想在工位旁别的电脑、手机上开着看。
+
+**什么情况下重开**：这工具用在有别人的网络上（面板无登录，谁都能操作板子）——那时再谈访问码或绑回内网段。

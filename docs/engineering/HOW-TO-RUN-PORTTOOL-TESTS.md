@@ -23,6 +23,8 @@ TestCase/test.sh all        # go test（含面板词典检查）/ go vet / T4-01
 
 T4-02 是 `go run` 的程序（chromedp 驱动 Chrome），不是 `go test`：它要 `--port`、要起 PortTool 和 Chrome、一跑几分钟，所以 `go test ./...` 只编译它不跑它。
 
+**可以边开着自己的 PortTool 边跑**（[决策 214](../tables/DECISIONS.md) 测试专用实例）：T4-02 和 `$TEST/host/renode/fixture.py --serve --panel` 用 `--test-instance` 起一个**测试专用实例**，它站在工程师自己开着的 PortTool 旁边，**不进单例**（不被挡、也不挡别人）、**拒开一切真硬件**（只开 sim 和 `tcp:` 板，不驱 ST-Link、不连 KNX USB）、只绑 `127.0.0.1`、必须用自己的数据目录（`--data-dir` / `PORTTOOL_DATA_DIR`），所以不会碰到工位上的板子，也不改 `Output/bin` 里的 `stations.json`。T4-02 的 PortTool 用 `start.sh tool --out Output/build/t4-02` 编到单独目录，不覆写、不锁住工程师正在跑的 `Output/bin/<os>/PortTool.exe`。测试起的面板**不藏在后台**：控制台输出进一个日志文件（路径打出来），每开一个面板都打出开始（时间、pid、地址、日志路径）和结束。
+
 `--only 组,组` 只跑那几组检查，页面语法和登记控制口两段每次都跑；不带就是全量。改了哪个端口或窗口就跑它那几组，全量由用户定（用户 2026-11-30：「难道每次完成后，都要全量t4-02跑一遍么」）。组名不带参数跑 `--only list` 列出。
 
 按段排；布局和各块的定义见 [PORTTOOL-FLOW.md](../modules/M4/PORTTOOL-FLOW.md) C.3.6，AI / AO 见 C.3.2。
@@ -70,7 +72,7 @@ T4-02 是 `go run` 的程序（chromedp 驱动 Chrome），不是 `go test`：�
 | 失败码和断开恢复（`recover_test.go`、`src/ptreport/failcode_test.go`、`src/ptlib/recover_test.go`，C.3.6「失败码」「断开恢复」） | 失败码拼法（判据「字段-算子」、原因码、通道、通过和只记录没有码）、报告顶上汇总；六个断开恢复项在模拟板上由 `sim.cut` 断开、问人拔掉再问插回、按随包严 / 宽两份方案的暂定判据判出通过，判据收紧时不过（失败码 `eth.recover.recover_ms-range`），删掉方案里这一步时回到只记录、不算进端口结论；各口的断开 / 线回来 / 接上判法；RS232 转换器拔掉后控制口按同名重开（假板子关掉再换一块）、在新连接上读复位原因。测不到真线、真转换器和真 USB 重新枚举 |
 | 转换器自动识别（`src/ptmatch`、`src/ptpanel/match_test.go`，[PORTTOOL-FLOW.md](../modules/M4/PORTTOOL-FLOW.md) C.3.6「转换器自动识别」） | 哪些口不碰（蓝牙、ST 的 USB 编号、CANable）；`OK match` 的解析；每个端子的结论（认出、没收到、收到不是暗号、两个口、别的端子那类的号、没有 CANable、旧固件、会话在跑）；「自动找」只认回了 `OK porttool=` 的口、两个都回时不选；识别时假串口真收到了各自的暗号、RS485 认出后绑上并记进 `porttool_ports.json`。全是假串口，测不到真转换器和真接线 |
 
-| 大屏「需要烧写」（`src/ptpanel/line_test.go`，[PORTTOOL-FLOW.md](../modules/M4/PORTTOOL-FLOW.md) C.3.10「准备·烧固件」） | 烧写失败的原因不被下一次认板盖掉；没失败过时照常换成新的原因 |
+| 大屏「需要烧写」和接不上板子的状态（`src/ptpanel/line_test.go`、`match_test.go`、`instance_test.go`，[PORTTOOL-FLOW.md](../modules/M4/PORTTOOL-FLOW.md) C.3.10，[决策 213](../tables/DECISIONS.md)、[214](../tables/DECISIONS.md)） | 烧写失败的原因不被下一次认板盖掉；没失败过时照常换成新的原因；没选控制口（无）/ 占用 / 断开 / 没应答 / 非工装各给自己的短词和详情键（占用 vs 断开按错误码分）；自动找把占用的口拎到结论顶上；单例：第二个启动拿不到锁并报出地址、崩溃留下的旧地址记录不挡启动；测试专用实例：拒开真串口、只绑 127.0.0.1、没有数据目录不启动、不碰 `panel.addr`（`testinstance_test.go`），LAN 监听不是只绑回环而测试实例是、地址清单从网卡枚举得出。T4-02 浏览器里另查短词 + 「?」悬停、顶栏「测试实例」标记（`checkStateWordsAndQmark`、`checkTestInstanceMark`） |
 
 ⚠️ **ST-Link 是替身**（`src/stlink/stlinktest`，内存里的 2 MiB flash）：证明发了哪些擦写、写回不碰空格子，证明不了 CubeProgrammer 和真芯片的行为。
 

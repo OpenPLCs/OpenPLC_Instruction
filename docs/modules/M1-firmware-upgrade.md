@@ -290,7 +290,7 @@ flowchart TD
 | **R1-43** | 日志与诊断 | bootloader 不往 RS232 端子写任何东西（死机时也不写）；日志走 USB 口（同一个口设成 1200 波特时进 IAP 模式，决策 176），电脑打开 USB 口之前的输出存在 SRAM4 的开机缓存里；故障信息存进复位后不丢的内存（格式见 [BOOT-LOG.md](M1/BOOT-LOG.md)），SWO 保留给开发；**USB 初始化失败、不枚举或没人读时，开机、跳进 app、经网口上传都不受影响**（用户 2026-10-17）（决策 147） | 手工：复位后 12 s 内 RS232 端子收 0 字节；不插 USB 开机、经网口上传；死机记录见 `T3-26`。USB 不枚举这一种造不出来，不测 | ✅ |
 | **R1-44** | 入口通道 | 板子停在 bootloader 里时，电脑经 USB 打开板子的串口或经网口单独给板子发请求，LED3（PE2）快闪约 2 s；广播发现不闪（[决策 161](../tables/DECISIONS.md)） | 手工：两块板都停在 bootloader，经 USB 和网口各找一次，看哪块闪 | ✅ |
 | **R1-45** | 会话 | USB 上传到一半主机关口或拔线，bootloader 丢掉这次会话；不复位就能再传（TCP 断开早就这样，R1-16） | `T1-39`（拔线）；杀掉 IAPTool 那条手工：经 USB 上传到一半杀掉，不复位直接再传一次 | ✅ |
-| **R1-46** | 日志与诊断 | 出故障照 PLC 的做法停机，不自动恢复：bootloader（含上传模式）、工装镜像、用户程序都一样，输出全关、LED3 故障闪、记下「最后一次故障」（按复位键后还在），等人按复位键或断电；看门狗复位后不自动启动用户程序，停在上传模式（决策 208） | `T1-40`（故障记录）；真板子 2026-12-03：用户程序出故障停机 `T3-26`（`run_fault_record.py`），看门狗复位后停在上传模式 `$TEST` `run_t3_08.py`。bootloader 和工装镜像自己出故障时的停机还没有触发手段 | 🟡 |
+| **R1-46** | 日志与诊断 | 出故障照 PLC 的做法停机，不自动恢复：bootloader（含上传模式）、工装镜像、用户程序都一样，输出全关、LED3 故障闪、记下「最后一次故障」（按复位键后还在），等人按复位键或断电；看门狗复位后不自动启动用户程序，停在上传模式（决策 208） | `T1-40`（故障记录）、`T1-41`（Renode：bootloader、工装镜像、用户程序各出一次故障，再加看门狗）；真板子 2026-12-03：用户程序出故障停机 `T3-26`（`run_fault_record.py`），看门狗复位后停在上传模式 `$TEST` `run_t3_08.py` | ✅ |
 
 **共 45 条。其中 35 条有测试用例直接测它，10 条没有。**
 
@@ -372,6 +372,7 @@ M1 的上板用例和契约用例在 `$TEST` 跑；部件测试的命令前写�
 | `T1-38` | `R1-40` | 烧录前比版本 | 板上 app 报 `9.9.9` 时传 `1.0.0`：IAPTool 拒绝，板子一个字节没收；加 `--force` 放行并烧成；紧接着再 `--force` 被拒（`force flash has already been used once`） | `python host/fakeboard/run_lifecycle.py --only T1-38` | 替身（真 bootloader 代码 + 真 IAPTool，经网口）；CDC 那支只在真板子上验过（2026-11-09，旧版被拒），IDE 菜单那条走真板子 | ✅ |
 | `T1-39` | `R1-45` | USB 上传到一半拔线，插回后不复位再传 | 经 USB 传 1 MB 的 `onboard/usb_unplug/BigImage`，传完 3 块时挂起 IAPTool、语音提示人拔线；口消失后放 IAPTool 退出、提示插回；插回后板子仍报 `BOOTLD`，不复位经 USB 再传成功 | `python tools/run_usb_unplug_reupload.py` | 真板子，要人拔插（语音提示）；测不到断电、只断数据线不断电源的情况 | ✅ |
 | `T1-40` | `R1-46` | 「最后一次故障」记录 | 真的 `IAPServer/boot_fault.c` 在主机上对一块数组跑：上电锁存前出故障先把交接区 32 字节清零再写、不读；锁存后出故障不动 0–23 字节；记录读回类型和 PC；看门狗记 PC 0；PC、标记、保留字节、类型任一不对都读成「没有记录」；冷启动清零后读成「没有记录」；类型名和 `pt.run reset.cause` 一致 | `$BOOT/tests` 下 `ctest --preset host -R T1-40` | 只测记录格式和读写；测不到真故障时停机、输出和 LED3 | ✅ |
+| `T1-41` | `R1-46` | 故障停机和看门狗停机，在 Renode 里 | 四次运行：只有 bootloader（上传模式）、工装镜像（先把 DO、继电器全打开）、bootloader + `onboard/fault_record/FaultRecord`（一启动就把输出全打开）各出一次故障，再把复位原因报成看门狗跑一次。故障的造法是把 PC 放到擦空的 flash 上（未定义指令）。每次故障后：SRAM4 记着 UsageFault 和那个地址，开机日志有 `[sys][FAULT]` 行，`fault_stop.c` 的 17 个脚（DO1–8、AO、KNX_TX、RY1–6）都是推挽输出低，后两次还要故障前是开的；LED3 少数时间亮；PC 停在 `fault_stop()` 里；复位入口只进过一次。看门狗那次：日志有 `Reset cause: IWDG`、`Watchdog reset: the application is not restarted`、`UPLOAD Mod ... (watchdog reset)`，记着 Watchdog，sketch 的 `setup()` 没进 | `$TEST` 里 `python host/renode/fault_stop.py [--only bootloader,fixture,sketch,watchdog]`（也在 `tools/selfcheck.py` 里），要 Renode、arduino-cli、CubeIDE 和 `$PORTTOOL` 编好的工装镜像 | 主机侧，约 7 分钟。只造未定义指令这一种故障（Renode 访问未映射地址不出故障）；看门狗是改了复位原因，不是真的超时；端子电平、灯亮不亮测不到，真板上由 `T3-26`、`run_t3_08.py` 验 | ✅ |
 
 **共 45 条**（`T1-18a`–`T1-18g` 是一族七种情况，原先压成一个 `T1-18`；`T1-18c` 2026-10-03 作废）。
 

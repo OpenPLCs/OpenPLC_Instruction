@@ -144,6 +144,67 @@ go run ./TestCase/board/aging --port COM12 [--stlink <序列号>]
 
 写进度时断电不在这里：要另编一个频繁写进度的测试固件，碰上的概率小、碰上了重烧重老化可救回，暂不做。
 
+## Renode 里的工装固件（T4-10，`$TEST/host/renode/fixture.py`）
+
+**它是什么**：烧进板子的那份镜像（`$PORTTOOL/Output/fixture/OpenPLC_BootLoader.bin`）原样装进 Renode 的 STM32H743，命令口（UART4）接到本机一个 TCP 端口；PortTool 用端口名 `tcp:127.0.0.1:<端口>` 连它（`src/simboard` 的 `OpenPort`），之后和连串口是同一条路。用例里 Renode 同时跑**两块板**：被测板和标准机，同一份镜像，标准机的 DO1–DO8 接被测板的 DI1–DI8、CAN 接 CAN（[PORTTOOL-FLOW.md](../modules/M4/PORTTOOL-FLOW.md) C.3.7 接线表的第 1、6 行），PortTool 用 `--ref` 连标准机。
+
+| | 模拟板（`sim`） | Renode 里的工装固件（`tcp:`） |
+|---|---|---|
+| 跑的是什么 | 固件源码编成的 PC 程序，外设全是 stub | 要烧进板子的 ARM 镜像：真的启动代码、HAL、外设寄存器读写 |
+| 抓得住 | 协议、面板流程 | 上一栏之外，还有编成镜像后才有的毛病：启动、时钟和节拍、外设初始化顺序、寄存器用法 |
+| 读数 | stub 编的 | Renode 的外设模型给的；ADC 输入电压、SD 卡内容由脚本设定 |
+| 速度 | 即时 | 和真实时间差不多；SDRAM 全片读写约 1 分钟 |
+
+```bash
+# 在 $PORTTOOL：先有镜像和 PortTool
+start.sh fixture && start.sh tool
+# 在 $TEST
+python host/renode/fixture.py              # T4-10：PortTool 跑出货方案里 Renode 跑得了的步骤，约 3 分钟
+python host/renode/fixture.py --only temperature,analog-in   # 只跑几步（调试用，不算用例）
+python host/renode/fixture.py --survey     # 每条命令各发一次：应答没有、多久、回了什么
+python host/renode/fixture.py --serve --panel   # Renode 一直开着，并起一个面板；接线登记的控制口菜单里选「Renode 里的工装固件」
+```
+
+`--survey` 和 `--serve` 只起被测板一块。不带 `--panel` 的 `--serve` 只打印端口名：`porttool run <方案> --port tcp:127.0.0.1:<端口>`；自己起面板时设环境变量 `PORTTOOL_TCP_BOARD=127.0.0.1:<端口>`，控制口菜单才列出它（没有东西能发现这种板子）。
+
+**判据**：出货方案 `$PORTTOOL/src/plans/station6-poweron.json` 里下表「跑」的 39 步由 PortTool 的 `run --port tcp:… --ref tcp:…` 执行，每步用方案自己的判据，全过才过；`fixture.py` 不另存判据，方案里改了限值这里跟着变。镜像版本和 `$BOOT` 源码的 `PORTTOOL_VERSION` 不一致时不跑，提示先 `start.sh fixture`。
+
+| 方案里的步骤 | Renode 里 | 说明 |
+|---|---|---|
+| `identity` `reset-cause` `rtc` `indicator-drive` | 跑 | 复位原因、RTC 走 LSE、LED3 的 6 个脉冲（只证明固件驱动了 PE2） |
+| `sdram-buses` `sdram-stress` `sdram-refresh` | 跑 | SDRAM 是一块映射内存：证明 FMC 初始化、总线走查和全片读写的代码走得通，测不到真实时序和刷新 |
+| `sd-detect` `sd-card` `sd-integrity` `sd-speed` | 跑 | 脚本给一张 64 MiB 的空 FAT16 卡；证明 SDMMC 初始化、FatFs 挂载和读写，测不到真卡的速度和卡座 |
+| `eth-link` | 跑 | 脚本补一个 LAN8742A（芯片模型里没有 PHY），链路恒为 100M 全双工 |
+| `high-side-out` `dout-blink` `relays` | 跑 | 只看固件报的输出状态；端子电压、继电器触点没有模型 |
+| `temperature` `analog-in` `analog-out` | 跑 | 脚本设 ADC 引脚电压（LM50 两路 0.8 V = 30 °C，AI1、AI2 各 1 V），固件读到的就是它；DAC 只看固件报的设定值 |
+| `rs232-loopback` `rs485-pins` | 跑 | 控制口回环走的就是这条 TCP；RS485 只查方向脚 |
+| `sd-stress` | 不跑 | 同 `sd-integrity`，64 遍，仿真里太久 |
+| `eth-down` `eth-up` `eth-throughput` | 不跑 | 要 DHCP 和电脑上的 TCP 对端；Renode 的网卡没接到这台电脑的网络 |
+| `usb-enum` `usb-down` `usb-up` `usb-link` | 不跑 | 没有 USB 主机，状态停在 `default` |
+| `digital-in-ref-1`…`-8`、`digital-in`…`digital-in-8` | 跑 | Renode 里的标准机逐路开 DO n，被测板读 DI n：这一路是 1、其余是 0。走的是 PortTool 对标准机的整套做法（先起标准机、判完再停） |
+| `can-peer-ref`、`can-peer` | 跑 | 标准机在 CAN 上回送，被测板数回来的帧；两块板的 FDCAN1 接在 Renode 的一条 CAN 总线上 |
+| `can-pc`、`rs485` | 不跑 | 要电脑上的转换器 |
+| `can` | 不跑 | 方案里本来就关着；`pt.start can mode=loopback` 在 Renode 里收发正常（`--survey`） |
+| `knx` | 不跑 | 没有 KNX 总线和收发器的模型，`bus=dead` |
+| `indicator-seen`、`high-side-drop`、`dout-blink-seen`、`ai*-read`、`ao*-out`、各 `*-recover` | 不跑 | 要人看、人量、人拔线 |
+| `sdram.crc`（不在方案里） | 不跑 | 64 MiB 软件 CRC 在仿真里几分钟不回，期间固件不应答别的命令 |
+
+**Renode 要补的东西**（芯片模型不知道板子怎么接、也不知道固件把时钟配成了什么；都在 `fixture.py` 的 `resc_lines` 和 `fixture_board.repl` 里，各带理由）：
+
+| 补什么 | 不补会怎样 |
+|---|---|
+| `cpu PerformanceInMips 10` | 默认 100 MIPS 时这台电脑跑固件比真实时间慢约 7 倍，PortTool 的超时全按真实时间算，一条慢命令之后的命令连着超时 |
+| TIM6 预分频按 64/200 折算（写寄存器前的钩子） | HAL 节拍是 TIM6；固件按 PLL 配出的 200 MHz 定时器时钟设预分频，Renode 的时钟树停在 64 MHz HSI，节拍只有 0.32 kHz，`HAL_Delay` 全部慢三倍 |
+| VREFBUF 读成「已使能、已就绪」 | 就绪位永远不置，AI / AO / 温度拒绝开始 |
+| ADC3 的 VREFINT（通道 19）改走通道 18，并给 1.212 V 和出厂校准字 | ADC 模型只有通道 0–18，采通道 19 时 Renode 直接崩溃退出；改走后固件算出 vdda = 2500 mV |
+| LAN8742A PHY | `eth.link` 在 MDIO 上找不到 PHY |
+| SD 卡镜像；`SDIO1_CD`（PE6）保持低 = 已插卡 | 没有卡时 `sd.probe` 仍会去初始化，按循环次数算的 SDMMC 超时在仿真里走不完，固件长时间不应答 |
+| 独立的芯片 UID（`005200454E4F444500000001`） | 用真板子的 UID 时，面板会按 UID 找到那块真板子的 USB 口和记录 |
+
+**面板连着它时**：自动识别 RS485 / CAN 转换器不做（两行写「板子经网络端口连着…」，`go.match.remote_board`），电脑上的转换器一个都不打开、板子也不收 `pt.run match`：它们没有接到这块「板子」上。不用对端的项照常跑、照常判（2026-12-04 在面板上点过：SDRAM、SD、网口链路、温度、RS485 引脚、RS232 回环都过）；上表「不跑」的项开始后判不过或记出错（USB 没枚举、没选 RS485 转换器、没有回环线束），理由同上表。
+
+⚠️ **Renode 过不等于真板子过。**测不到：端子上的电压和电流、继电器触点、真卡真线、时序余量、供电、DO 经继电器到标准机 DI 的那条链、AO / AI 和标准机对接（没有 DAC 模型）、任何要电脑转换器的项。它在模拟板和真板之间：证明「这份镜像」启动得起来、命令走得通、外设寄存器用得对。
+
 ## 模拟板：手上没板子时怎么联调
 
 **它是什么**：`TestCase/porttool/` 那些 `.c` 原样编成的 PC 程序，只换掉外设 stub 和最外层 main。命令解析、`pt.caps`、会话逻辑、帧格式、版本号全是固件那份源码，所以固件改了它编不过 —— **不会漂移**。设计理由见 `$PROD/docs/tables/DECISIONS.md` 第 29 条。

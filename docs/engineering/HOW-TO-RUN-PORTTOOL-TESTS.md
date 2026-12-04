@@ -146,7 +146,7 @@ go run ./TestCase/board/aging --port COM12 [--stlink <序列号>]
 
 ## Renode 里的工装固件（T4-10，`$TEST/host/renode/fixture.py`）
 
-**它是什么**：烧进板子的那份镜像（`$PORTTOOL/Output/fixture/OpenPLC_BootLoader.bin`）原样装进 Renode 的 STM32H743，命令口（UART4）接到本机一个 TCP 端口；PortTool 用端口名 `tcp:127.0.0.1:<端口>` 连它（`src/simboard` 的 `OpenPort`），之后和连串口是同一条路。用例里 Renode 同时跑**两块板**：被测板和标准机，同一份镜像，标准机的 DO1–DO8 接被测板的 DI1–DI8、CAN 接 CAN（[PORTTOOL-FLOW.md](../modules/M4/PORTTOOL-FLOW.md) C.3.7 接线表的第 1、6 行），PortTool 用 `--ref` 连标准机。
+**它是什么**：烧进板子的那份镜像（`$PORTTOOL/Output/fixture/OpenPLC_BootLoader.bin`）原样装进 Renode 的 STM32H743，命令口（UART4）接到本机一个 TCP 端口；PortTool 用端口名 `tcp:127.0.0.1:<端口>` 连它（`src/simboard` 的 `OpenPort`），之后和连串口是同一条路。用例里 Renode 同时跑**两块板**：被测板和标准机，同一份镜像，标准机的 DO1–DO8 接被测板的 DI1–DI8、CAN 接 CAN（[PORTTOOL-FLOW.md](../modules/M4/PORTTOOL-FLOW.md) C.3.7 接线表的第 1、6 行），PortTool 用 `--ref` 连标准机。反方向也接上了：被测板的 DO n 经自己的继电器 RY n 触点到标准机的 DI n（n=1..6）、DO7/DO8 直接到标准机 DI7/DI8（C.3.6「DO、继电器一条链」、C.3.7 接线表第 2–5 行，PortTool 的默认登记）。Renode 的 GPIOConnector 只能一对一，这条链要「DO 高且继电器吸合才通」，由 `host/renode/gpio_and_gate.cs` 这个小 AND 模型做（像 `udp_frame_bridge.cs` 那样 `include` 进 Renode），把被测板的 DO 和继电器两条线与到标准机的一条 DI 上。这样面板里 `dout.load`、`relay.cycle` 对标准机的项就测得了。
 
 | | 模拟板（`sim`） | Renode 里的工装固件（`tcp:`） |
 |---|---|---|
@@ -167,7 +167,7 @@ python host/renode/fixture.py --serve --panel   # Renode 一直开着，并起�
 
 `--survey` 和 `--serve` 只起被测板一块。不带 `--panel` 的 `--serve` 只打印端口名：`porttool run <方案> --port tcp:127.0.0.1:<端口>`；自己起面板时设环境变量 `PORTTOOL_TCP_BOARD=127.0.0.1:<端口>`，控制口菜单才列出它（没有东西能发现这种板子）。
 
-**判据**：出货方案 `$PORTTOOL/src/plans/station6-poweron.json` 里下表「跑」的 39 步由 PortTool 的 `run --port tcp:… --ref tcp:…` 执行，每步用方案自己的判据，全过才过；`fixture.py` 不另存判据，方案里改了限值这里跟着变。镜像版本和 `$BOOT` 源码的 `PORTTOOL_VERSION` 不一致时不跑，提示先 `start.sh fixture`。
+**判据**：出货方案 `$PORTTOOL/src/plans/station6-poweron.json` 里下表「跑」的 39 步由 PortTool 的 `run --port tcp:… --ref tcp:…` 执行，每步用方案自己的判据，全过才过；`fixture.py` 不另存判据，方案里改了限值这里跟着变。方案跑完后 `fixture.py` 再直接驱动两块板（不经 PortTool 的判据）证一遍 DO 经继电器到标准机 DI 的那条链：继电器吸合、八路 DO 都给高时标准机 DI1–8 全读 1；继电器断开、DO 仍给高时 DI1–6 读 0、DI7/DI8 仍读 1；再逐路只给一路 DO + 它的继电器，只有对应那路 DI 读 1——证明与门的门控和没有接错线，全对才过。镜像版本和 `$BOOT` 源码的 `PORTTOOL_VERSION` 不一致时不跑，提示先 `start.sh fixture`。
 
 | 方案里的步骤 | Renode 里 | 说明 |
 |---|---|---|
@@ -200,10 +200,11 @@ python host/renode/fixture.py --serve --panel   # Renode 一直开着，并起�
 | LAN8742A PHY | `eth.link` 在 MDIO 上找不到 PHY |
 | SD 卡镜像；`SDIO1_CD`（PE6）保持低 = 已插卡 | 没有卡时 `sd.probe` 仍会去初始化，按循环次数算的 SDMMC 超时在仿真里走不完，固件长时间不应答 |
 | 独立的芯片 UID（`005200454E4F444500000001`） | 用真板子的 UID 时，面板会按 UID 找到那块真板子的 USB 口和记录 |
+| `gpio_and_gate.cs`：被测板 DO n 与继电器 RY n 两条线与到标准机 DI n（n=1..6），DO7/DO8 走普通 GPIOConnector 直连 | GPIOConnector 只能一对一，没有这条链就只有标准机→被测板 DI 一个方向，面板的 `dout.load`、`relay.cycle` 对标准机测不了 |
 
-**面板连着它时**：自动识别 RS485 / CAN 转换器不做（两行写「板子经网络端口连着…」，`go.match.remote_board`），电脑上的转换器一个都不打开、板子也不收 `pt.run match`：它们没有接到这块「板子」上。不用对端的项照常跑、照常判（2026-12-04 在面板上点过：SDRAM、SD、网口链路、温度、RS485 引脚、RS232 回环都过）；上表「不跑」的项开始后判不过或记出错（USB 没枚举、没选 RS485 转换器、没有回环线束），理由同上表。
+**面板连着它时**：自动识别 RS485 / CAN 转换器不做（两行写「板子经网络端口连着…」，`go.match.remote_board`），电脑上的转换器一个都不打开、板子也不收 `pt.run match`：它们没有接到这块「板子」上。不用对端的项照常跑、照常判（2026-12-04 在面板上点过：SDRAM、SD、网口链路、温度、RS485 引脚、RS232 回环都过）；接上标准机（面板的 `/api/ref` 连第二块 Renode 板）后，`din.level`、`dout.load`、`relay.cycle` 对标准机的项也都过（逐路 DI/DO/继电器结果全 PASS，继电器的 `seen` 计数等于 `count`）；上表「不跑」的项开始后判不过或记出错（USB 没枚举、没选 RS485 转换器、没有回环线束），理由同上表。
 
-⚠️ **Renode 过不等于真板子过。**测不到：端子上的电压和电流、继电器触点、真卡真线、时序余量、供电、DO 经继电器到标准机 DI 的那条链、AO / AI 和标准机对接（没有 DAC 模型）、任何要电脑转换器的项。它在模拟板和真板之间：证明「这份镜像」启动得起来、命令走得通、外设寄存器用得对。
+⚠️ **Renode 过不等于真板子过。**测不到：端子上的电压和电流、真的继电器触点（抖动、吸合释放时序——链里的继电器是理想开关）、真卡真线、时序余量、供电、AO / AI 和标准机对接（没有 DAC 模型）、任何要电脑转换器的项。它在模拟板和真板之间：证明「这份镜像」启动得起来、命令走得通、外设寄存器用得对。
 
 ## 模拟板：手上没板子时怎么联调
 

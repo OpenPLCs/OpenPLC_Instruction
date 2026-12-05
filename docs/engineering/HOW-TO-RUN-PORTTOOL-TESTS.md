@@ -148,7 +148,7 @@ go run ./TestCase/board/aging --port COM12 [--stlink <序列号>]
 
 ## Renode 里的工装固件（T4-10，`$TEST/host/renode/fixture.py`）
 
-**它是什么**：烧进板子的那份镜像（`$PORTTOOL/Output/fixture/OpenPLC_BootLoader.bin`）原样装进 Renode 的 STM32H743，命令口（UART4）接到本机一个 TCP 端口；PortTool 用端口名 `tcp:127.0.0.1:<端口>` 连它（`src/simboard` 的 `OpenPort`），之后和连串口是同一条路。用例里 Renode 同时跑**两块板**：被测板和标准机，同一份镜像，标准机的 DO1–DO8 接被测板的 DI1–DI8、CAN 接 CAN（[PORTTOOL-FLOW.md](../modules/M4/PORTTOOL-FLOW.md) C.3.7 接线表的第 1、6 行），PortTool 用 `--ref` 连标准机。反方向也接上了：被测板的 DO n 经自己的继电器 RY n 触点到标准机的 DI n（n=1..6）、DO7/DO8 直接到标准机 DI7/DI8（C.3.6「DO、继电器一条链」、C.3.7 接线表第 2–5 行，PortTool 的默认登记）。Renode 的 GPIOConnector 只能一对一，这条链要「DO 高且继电器吸合才通」，由 `host/renode/gpio_and_gate.cs` 这个小 AND 模型做（像 `udp_frame_bridge.cs` 那样 `include` 进 Renode），把被测板的 DO 和继电器两条线与到标准机的一条 DI 上。这样面板里 `dout.load`、`relay.cycle` 对标准机的项就测得了。
+**它是什么**：烧进板子的那份镜像（`$PORTTOOL/Output/fixture/OpenPLC_BootLoader.bin`）原样装进 Renode 的 STM32H743，命令口（UART4）接到本机一个 TCP 端口；PortTool 用端口名 `tcp:127.0.0.1:<端口>` 连它（`src/simboard` 的 `OpenPort`），之后和连串口是同一条路。用例里 Renode 同时跑**两块板**：被测板和标准机，同一份镜像，标准机的 DO1–DO8 接被测板的 DI1–DI8、CAN 接 CAN（[PORTTOOL-FLOW.md](../modules/M4/PORTTOOL-FLOW.md) C.3.7 接线表的第 1、6 行），PortTool 用 `--ref` 连标准机。反方向也接上了：被测板的 DO n 经自己的继电器 RY n 触点到标准机的 DI n（n=1..6）、DO7/DO8 直接到标准机 DI7/DI8（C.3.6「DO、继电器一条链」、C.3.7 接线表第 2–5 行，PortTool 的默认登记）。Renode 的 GPIOConnector 只能一对一，这条链要「DO 高且继电器吸合才通」，由 `host/renode/gpio_and_gate.cs` 这个小 AND 模型做（像 `udp_frame_bridge.cs` 那样 `include` 进 Renode），把被测板的 DO 和继电器两条线与到标准机的一条 DI 上。这样面板里 `dout.load`、`relay.cycle` 对标准机的项就测得了。网口也接上了：被测板的以太网经 Renode 的 switch + `udp_frame_bridge.cs` 接到本机的 `host/renode/nettcp.py`（和 T3-11 同一条帧桥），它答 ARP、当 DHCP 服务器发环回段地址 `127.0.0.50`（这样本机免管理员就能 bind、PortTool 能拨），再用一段用户态 TCP（单连接、按序、窗口、超时重传）把 PortTool 对 `127.0.0.50:5000` 的连接转给板子的 lwIP 服务器，所以 `eth-down`/`eth-up`/`eth-throughput` 也跑得了（PortTool 就是对端，和真台子一样；不是用第二块 Renode 板子当对端）。
 
 | | 模拟板（`sim`） | Renode 里的工装固件（`tcp:`） |
 |---|---|---|
@@ -169,7 +169,7 @@ python host/renode/fixture.py --serve --panel   # Renode 一直开着，并起�
 
 `--survey` 和 `--serve` 只起被测板一块。不带 `--panel` 的 `--serve` 只打印端口名：`porttool run <方案> --port tcp:127.0.0.1:<端口>`；自己起面板时设环境变量 `PORTTOOL_TCP_BOARD=127.0.0.1:<端口>`，控制口菜单才列出它（没有东西能发现这种板子）。
 
-**判据**：出货方案 `$PORTTOOL/src/plans/station6-poweron.json` 里下表「跑」的 39 步由 PortTool 的 `run --port tcp:… --ref tcp:…` 执行，每步用方案自己的判据，全过才过；`fixture.py` 不另存判据，方案里改了限值这里跟着变。方案跑完后 `fixture.py` 再直接驱动两块板（不经 PortTool 的判据）证一遍 DO 经继电器到标准机 DI 的那条链：继电器吸合、八路 DO 都给高时标准机 DI1–8 全读 1；继电器断开、DO 仍给高时 DI1–6 读 0、DI7/DI8 仍读 1；再逐路只给一路 DO + 它的继电器，只有对应那路 DI 读 1——证明与门的门控和没有接错线，全对才过。镜像版本和 `$BOOT` 源码的 `PORTTOOL_VERSION` 不一致时不跑，提示先 `start.sh fixture`。
+**判据**：出货方案 `$PORTTOOL/src/plans/station6-poweron.json` 里下表「跑」的 42 步由 PortTool 的 `run --port tcp:… --ref tcp:…` 执行，每步用方案自己的判据，全过才过；`fixture.py` 不另存判据，方案里改了限值这里跟着变（`RENODE_STEPS` 只列步骤 id 和个别更长的超时）。方案跑完后 `fixture.py` 再直接驱动两块板（不经 PortTool 的判据）证一遍 DO 经继电器到标准机 DI 的那条链：继电器吸合、八路 DO 都给高时标准机 DI1–8 全读 1；继电器断开、DO 仍给高时 DI1–6 读 0、DI7/DI8 仍读 1；再逐路只给一路 DO + 它的继电器，只有对应那路 DI 读 1——证明与门的门控和没有接错线，全对才过。镜像版本和 `$BOOT` 源码的 `PORTTOOL_VERSION` 不一致时不跑，提示先 `start.sh fixture`。
 
 | 方案里的步骤 | Renode 里 | 说明 |
 |---|---|---|
@@ -177,11 +177,11 @@ python host/renode/fixture.py --serve --panel   # Renode 一直开着，并起�
 | `sdram-buses` `sdram-stress` `sdram-refresh` | 跑 | SDRAM 是一块映射内存：证明 FMC 初始化、总线走查和全片读写的代码走得通，测不到真实时序和刷新 |
 | `sd-detect` `sd-card` `sd-integrity` `sd-speed` | 跑 | 脚本给一张 64 MiB 的空 FAT16 卡；证明 SDMMC 初始化、FatFs 挂载和读写，测不到真卡的速度和卡座 |
 | `eth-link` | 跑 | 脚本补一个 LAN8742A（芯片模型里没有 PHY），链路恒为 100M 全双工 |
+| `eth-down` `eth-up` `eth-throughput` | 跑 | 板子网卡经 Renode 的 switch + `udp_frame_bridge.cs`（和 T3-11 同一条路，一帧一个本机 UDP 包，不用 TAP、不用管理员）接到本机的 `host/renode/nettcp.py`：它答 ARP、当 DHCP 服务器把板子地址发成环回段 `127.0.0.50`（127/8 在 Windows/Linux 都免管理员能 bind、能拨），再用一段用户态 TCP 把 PortTool 对 `127.0.0.50:5000` 的环回连接原样转给板子的 lwIP 监听口。`eth-down`（sink）、`eth-up`（source）、`eth-throughput`（mirror 泛洪、判零丢）都过。只测得到协议正确，测不到真实吞吐：仿真板比真板慢约 7 倍，满速泛洪会把 ETH 中断占满、让最低优先级的 TIM6 节拍饿死（`HAL_GetTick` 停、`!eth` 帧发不出），所以 `nettcp.py` 把转给板子的速率限到约 24 KB/s（速率只记录不判，决策 178），零丢不受影响 |
 | `high-side-out` `dout-blink` `relays` | 跑 | 只看固件报的输出状态；端子电压、继电器触点没有模型 |
 | `temperature` `analog-in` `analog-out` | 跑 | 脚本设 ADC 引脚电压（LM50 两路 0.8 V = 30 °C，AI1、AI2 各 1 V），固件读到的就是它；DAC 只看固件报的设定值 |
 | `rs232-loopback` `rs485-pins` | 跑 | 控制口回环走的就是这条 TCP；RS485 只查方向脚 |
 | `sd-stress` | 不跑 | 同 `sd-integrity`，64 遍，仿真里太久 |
-| `eth-down` `eth-up` `eth-throughput` | 不跑 | 要 DHCP 和电脑上的 TCP 对端；Renode 的网卡没接到这台电脑的网络 |
 | `usb-enum` `usb-down` `usb-up` `usb-link` | 不跑 | 没有 USB 主机，状态停在 `default` |
 | `digital-in-ref-1`…`-8`、`digital-in`…`digital-in-8` | 跑 | Renode 里的标准机逐路开 DO n，被测板读 DI n：这一路是 1、其余是 0。走的是 PortTool 对标准机的整套做法（先起标准机、判完再停） |
 | `can-peer-ref`、`can-peer` | 跑 | 标准机在 CAN 上回送，被测板数回来的帧；两块板的 FDCAN1 接在 Renode 的一条 CAN 总线上 |
@@ -196,10 +196,11 @@ python host/renode/fixture.py --serve --panel   # Renode 一直开着，并起�
 | 补什么 | 不补会怎样 |
 |---|---|
 | `cpu PerformanceInMips 10` | 默认 100 MIPS 时这台电脑跑固件比真实时间慢约 7 倍，PortTool 的超时全按真实时间算，一条慢命令之后的命令连着超时 |
-| TIM6 预分频按 64/200 折算（写寄存器前的钩子） | HAL 节拍是 TIM6；固件按 PLL 配出的 200 MHz 定时器时钟设预分频，Renode 的时钟树停在 64 MHz HSI，节拍只有 0.32 kHz，`HAL_Delay` 全部慢三倍 |
+| TIM6 预分频按 64/200 折算（写寄存器前的钩子，`$TEST/host/renode/run.py` 的 `TIM6_SCALE_HOOK`，bootloader 的 Renode 用例 T1-27、T1-37、T3-05、T3-11、T1-41 共用同一个，不是各抄一份） | HAL 节拍是 TIM6；固件按 PLL 配出的 200 MHz 定时器时钟设预分频，Renode 的时钟树停在 64 MHz HSI，节拍只有 0.32 kHz，`HAL_Delay` 全部慢三倍。套上折算后开机窗口就是真实的 ~2 s 而不是三倍长，几个 bootloader 用例的 `RUN_SECONDS` / `BOOT_S` 随之缩短、用时变短 |
 | VREFBUF 读成「已使能、已就绪」 | 就绪位永远不置，AI / AO / 温度拒绝开始 |
 | ADC3 的 VREFINT（通道 19）改走通道 18，并给 1.212 V 和出厂校准字 | ADC 模型只有通道 0–18，采通道 19 时 Renode 直接崩溃退出；改走后固件算出 vdda = 2500 mV |
 | LAN8742A PHY | `eth.link` 在 MDIO 上找不到 PHY |
+| `udp_frame_bridge.cs` + `emulation CreateSwitch` 把被测板网卡接到本机 `nettcp.py`（答 ARP / DHCP、发 `127.0.0.50`、用户态 TCP 转发，转发限速约 24 KB/s） | `eth-down` / `eth-up` / `eth-throughput` 没有 DHCP 和 TCP 对端，板子拿不到地址、PortTool 拨不到板子；满速泛洪会饿死 TIM6、`!eth` 帧发不出 |
 | SD 卡镜像；`SDIO1_CD`（PE6）保持低 = 已插卡 | 没有卡时 `sd.probe` 仍会去初始化，按循环次数算的 SDMMC 超时在仿真里走不完，固件长时间不应答 |
 | 独立的芯片 UID（`005200454E4F444500000001`） | 用真板子的 UID 时，面板会按 UID 找到那块真板子的 USB 口和记录 |
 | `gpio_and_gate.cs`：被测板 DO n 与继电器 RY n 两条线与到标准机 DI n（n=1..6），DO7/DO8 走普通 GPIOConnector 直连 | GPIOConnector 只能一对一，没有这条链就只有标准机→被测板 DI 一个方向，面板的 `dout.load`、`relay.cycle` 对标准机测不了 |

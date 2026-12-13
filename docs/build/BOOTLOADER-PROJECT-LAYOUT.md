@@ -65,6 +65,7 @@
 | `IAPServer/iap_auth.c` | 挑战应答认证；nonce 取自 RNG 外设，VBAT 见证在 `DR3` |
 | `IAPServer/iap_keyderive.c` | 读芯片 UID（`getuid`、发现身份串、owner 记录） |
 | `IAPServer/net_rand.c` | lwIP 的随机种子取自 RNG |
+| `IAPServer/eth_tx_nowait.c` | 网口发送不等 DMA 发完：在 `lwip.c` 的 USER CODE 里换掉 CubeMX 生成的 `linkoutput`，DMA 发完的包在主循环里放回（[决策 254](../tables/DECISIONS.md)） |
 | `IAPServer/sha256.c` | SHA-256 |
 | `IAPServer/boot_log.c` | SRAM4 开机日志缓存，格式见 [BOOT-LOG.md](../modules/M1/BOOT-LOG.md) |
 | `IAPServer/IAP_boot_handoff.c` | **SRAM4 里的交接记录**：app 用它请求进上传模式，bootloader 用它把复位原因交给 app |
@@ -85,6 +86,10 @@
 - `LWIP_DHCP=1`
 - `LWIP_NETCONN=0`、`LWIP_SOCKET=0`（只用 raw API）
 - `CHECKSUM_BY_HARDWARE=1`
+- 跑满百兆的那几项（[决策 254](../tables/DECISIONS.md)）：
+  - `.ioc` 里：`TCP_WND` = `TCP_SND_BUF` = 64240（44 个包）、`TCP_SND_QUEUELEN` 88、`MEMP_NUM_TCP_SEG` 104；ETH 收包描述符 32、发送描述符 16、`ETH_RX_BUFFER_CNT` 48；MPU 描述符区 2 KB
+  - USER CODE 1 里：`TCP_OOSEQ_MAX_PBUFS` 8，乱序队列不能占光收包缓冲；`PBUF_POOL_SIZE` 0（收包走 `ethernetif.c` 自己的 `RX_POOL`，`PBUF_POOL` 没人用。`.ioc` 留 16，因为 CubeMX 界面不让填 0，见决策 254）
+  - D2 的地址在两份链接脚本的 `.lwip_sec`，那里的注释是布局的唯一出处，越界由 `ASSERT` 挡
 
 ## 6. 构建配置
 

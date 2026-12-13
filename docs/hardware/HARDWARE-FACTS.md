@@ -480,6 +480,8 @@ CAN 两根信号跨板走 Upper Deck **J8 pin2（CAN_TXD_PB9）/ pin3（CAN_RXD_
 2. **`PI2 = RS485_EN` 在这块板上不存在。** 表里有，Bridge 板布到了 J2，但 UpperDeck 一根没接。**这是「xlsx 只说 MCU 侧」的典型例子。**
 3. **RS485 两根信号有两套标签。** xlsx 叫 `RS485_TX`（PD5）/ `RS485_RX`（PD6）；网表叫 `RS485_DI_PD5` / `RS485_RO_PD6`。同一条网，看哪份文件用哪个名。
 
+**RS485 的方向脚 PD4 可以交给 USART 硬件管。** PD4 一根线同时接 SP3485 的 DE 和 /RE（网表 `netlist.ipc:497-498`），而 PD4 的 AF7 正是 `USART2_DE`：配成复用、用 `HAL_RS485Ex_Init` 初始化后，USART 从第一个字节的起始位拉高、到最后一个停止位结束拉低，不用软件翻脚、也不用等发完。工装固件 0.19.0 起这样用（`$BOOT/TestCase/common/port_rs485.c`，[决策 254](../tables/DECISIONS.md)）；板卡包的 `RS485Serial` 还是软件翻 `RS485_DIR`。
+
 ### xlsx 有、这份文档以前没记过的脚
 
 多数是以太网 / FMC / 晶体 / NC，不必单独记。有实际功能的这几个记一下：

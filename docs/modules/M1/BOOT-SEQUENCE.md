@@ -73,7 +73,9 @@ DO1–DO8 置 0、AO 的 PA4 / PA5 拉低（AO 0 mA）、KNX 发送脚 PB14 拉�
 | 2 | 2.4 V |
 | 3 | **2.7 V，本板要的** |
 
-产线工站（以及实验室已有的板子）用 ST-Link 写一次：
+PortTool 现在会**自动**设这个档位：选中板子的 ST-Link 时、以及连接区每秒轮询第一次看到登记探针后面有上电板子时，经 ST-Link 读 `OPTSR_CUR` 的 BOR_LEV，不是 3 档就用自己写的选项字节代码设成 3 档，不提醒（决策 218，`$PORTTOOL/src/stlinkusb/bor.go`、`src/ptpanel/stbor.go`；用户 2026-12-07：「BOR 根据芯片自动设置，不用提醒」）。每块板按 UID 只做一次，改动写进面板日志。所以正常走 PortTool 的板子不用再手动改。
+
+下面的命令行是**手动兜底**（PortTool 没装、或 macOS 退回 CLI 时用）。先试 CubeProgrammer：
 
 ```
 STM32_Programmer_CLI -c port=SWD -ob BOR_LEV=3

@@ -33,6 +33,7 @@
 | `sdram.probe.size`<br>`sdram.probe.ready`<br>`sdram.probe.databus`<br>`sdram.probe.addrbus` | 指标 | 工装、用户级 | 起步值 | SDRAM 容量、数据线、地址线 | 板上 SDRAM 64 MiB（[HARDWARE-FACTS.md](../hardware/HARDWARE-FACTS.md)「SDRAM 占掉的 39 个脚」）；数据线、地址线逐根走查，坏一根就报 |
 | `sdram.sweep.ready`<br>`sdram.sweep.patterns`<br>`sdram.sweep.mismatches`<br>`sdram.sweep.write_min`<br>`sdram.sweep.read_min` | 指标 | 工装、用户级 | 起步值 | 全片四种图样读写 | 存储器测试的常规要求：全片 0 错。写、读速率下限取 2026-12-14 实测（板子 …3938：写 195.1、读含比较 58.5 MB/s，1 MB = 10⁶ 字节，决策 253）的约 75%，用来抓 FMC 时钟或时序配错 |
 | `sdram.hold.ready`<br>`sdram.hold.cycles`<br>`sdram.hold.failed` | 指标 | 工装、用户级 | 起步值 | 不访问时数据保持（自动刷新在工作） | 写入后静置再读回，至少跑完一轮、0 错；不刷新的单元几十毫秒就丢，静置 1 秒已能说明刷新在工作 |
+| `sdram.aging.ready`<br>`sdram.aging.mismatches` | 指标 | 工装 | 起步值 | 老化：SDRAM 后台读写 | 老化中一直后台读写，0 错 |
 
 ## SD 卡
 
@@ -54,6 +55,7 @@
 | `eth.up.tx_bytes`<br>`eth.up.rate_min` | 指标 | 工装、用户级 | 起步值 | 网口上传（板子 → 电脑） | 同下载：下限 75000 kbit/s，约上限的 80%。实测 83.2 Mbit/s（2026-12-14），决策 254 实测约 10.1 MB/s |
 | `eth.mirror.link`<br>`eth.mirror.conn`<br>`eth.mirror.drop`<br>`eth.mirror.peer_sent`<br>`eth.mirror.peer_lost`<br>`eth.mirror.peer_bad`<br>`eth.mirror.rate_min` | 指标 | 工装、用户级 | 起步值 | 网口双向同时（板子原样送回） | 链路、连接在，板子没丢帧，电脑这边 0 丢、0 坏。每方向速率下限 60000 kbit/s：电脑双向收发自己有开销，实测每方向 79.4 Mbit/s（2026-12-14），留约 25% |
 | `eth.recover.recover_ms`<br>`eth.recover.reset` | 指标 | 工装、用户级 | 起步值 | 网线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
+| `eth.aging.ok` | 指标 | 工装 | 起步值 | 老化：网口后台收发 | 板子自己判收发对得上（ok=1） |
 
 ## USB
 
@@ -64,6 +66,7 @@
 | `usb.up.tx_bytes`<br>`usb.up.rate_min` | 指标 | 工装、用户级 | 起步值 | USB 上传（板子 → 电脑） | 同下载。实测 4.6 Mbit/s（2026-12-14），下限 3500 kbit/s，约实测 75% |
 | `usb.mirror.state`<br>`usb.mirror.enum`<br>`usb.mirror.drop`<br>`usb.mirror.peer_sent`<br>`usb.mirror.peer_lost`<br>`usb.mirror.peer_bad`<br>`usb.mirror.rate_min` | 指标 | 工装、用户级 | 起步值 | USB 双向同时 | 枚举在、没有重新枚举、板子没丢，电脑这边 0 丢、0 坏。每方向实测 3.9 Mbit/s（2026-12-14），下限 3000 kbit/s，约实测 75% |
 | `usb.recover.recover_ms`<br>`usb.recover.reset` | 指标 | 工装、用户级 | 起步值 | USB 线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
+| `usb.aging.ok` | 指标 | 工装 | 起步值 | 老化：USB 后台收发（「USB 陪跑」时） | 板子自己判收发对得上（ok=1） |
 
 ## RTC 和 32.768 kHz 晶振
 
@@ -72,6 +75,7 @@
 | `rtc.read.clk`<br>`rtc.read.text` | 确认 | 工装、用户级 | 起步值 | RTC 时钟源和读数 | 确认 RTC 走 LSE、读得出时间（[HARDWARE-FACTS.md](../hardware/HARDWARE-FACTS.md)「RTC 走 LSE」） |
 | `rtc.lsefreq.drift_max_ppm` | 指标 | 工装、用户级 | 起步值 | 32.768 kHz 晶振频率的漂移 | 连量几分钟，频率变化不超过这个数；实测 10 分钟漂 0.45 ppm（[HARDWARE-FACTS.md](../hardware/HARDWARE-FACTS.md)「时钟源」）。绝对偏差含 HSE 自己的误差，不判（决策 164） |
 | `rtc.lsemargin.start_ms_max` | 指标 | 工装、用户级 | 起步值 | 32.768 kHz 晶振起振时间 | 比固件的 5 秒超时低一档；实测各驱动档都是 130 ms 左右（[HARDWARE-FACTS.md](../hardware/HARDWARE-FACTS.md)「时钟源」） |
+| `rtc.aging.ready` | 指标 | 工装 | 起步值 | 老化：32.768 kHz 晶振在跑 | 老化中能量出频率就算在跑；偏差上限取研发卡片上的 ppm 上限，不设就只记录 |
 
 ## 指示灯
 
@@ -88,6 +92,8 @@
 | `dout.drop.value` | 指标 | 工装、用户级 | 起步值 | DO 带载压降（供电电压 − 端子电压） | IEC 61131-2 允许数字输出导通压降到 3 V；高边开关正常时远小于 1 V，起步取 1 V |
 | `dout.blink.mode` | 确认 | 工装、用户级 | 起步值 | DO 翻转 | 确认命令生效 |
 | `dout.blink_seen.value` | 指标 | 工装、用户级 | 起步值 | 人数 DO 翻转次数 | 命令翻 6 次，人数 5–7 次都算过（数漏或数多一次） |
+| `dout.low.max_v` | 指标 | 工装、用户级 | 起步值 | DO 关断时端子电压 | 输出关着时端子上不该有电；高边开关关断后端子经负载接地，≤ 1 V 即算关断（起步值，研发「互相连 / 人工」测 DO 的「输出低」用） |
+| `dout.aging.ok` | 指标 | 工装 | 起步值 | 老化：DO → 继电器 → DI 一路走完 | 板子自己在老化中判：每路 DO 经继电器回到 DI，读到的对得上就记 ok=1（PORTTOOL-FLOW C.3.9） |
 
 ## 数字输入 DI
 
@@ -124,6 +130,7 @@
 | `aout.set.ch1_0`<br>`aout.set.ch2_0` | 确认 | 工装、用户级 | 起步值 | AO 设定值 | 确认命令生效 |
 | `aout.out1.value` | 指标 | 工装、用户级 | 起步值 | AO1 实际输出和设定值的偏差 | 同 AI1：起步取 ±1 % FS |
 | `aout.out2.value` | 指标 | 工装、用户级 | 起步值 | AO2 实际输出和设定值的偏差 | 同 AO1 |
+| `aout.aging.tol_pct` | 指标 | 工装 | 起步值 | 老化：AO 环回 AI 的允差 | AO 设 25 %、75 % 两点，AI 读回在这个允差里算过；两路各自的校准误差相加，没有实测过（PORTTOOL-FLOW C.3.9） |
 
 ## RS232
 
@@ -131,6 +138,7 @@
 |---|---|---|---|---|---|
 | `rs232.loop.miss`<br>`rs232.loop.rxlines` | 指标 | 工装、用户级 | 起步值 | RS232 收发 | 115200 波特 0 丢（收发器 MAX3221 约 250 kbps 以内）；收到行数 ≥ 1 只确认真的收到了 |
 | `rs232.recover.recover_ms`<br>`rs232.recover.reset` | 指标 | 工装、用户级 | 起步值 | RS232 线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
+| `rs232.aging.ok` | 指标 | 工装 | 起步值 | 老化：RS232 后台收发 | 板子自己判收发对得上（ok=1） |
 
 ## RS485
 

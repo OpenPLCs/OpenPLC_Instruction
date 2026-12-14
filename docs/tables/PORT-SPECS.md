@@ -1,6 +1,6 @@
 # 端口指标表
 
-**每个端口判过不过的数只有一个出处**（[决策 255](DECISIONS.md)）：PortTool 编进程序里的指标表 `$PORTTOOL/src/ptspec/port-specs.json`。方案、面板卡片参数的默认值、测试程序都只写指标的键，数、比较方式、单位从表里取。这份说明写每个键判什么、数从哪来、签没签字，**不抄数字** —— 数字以那份文件为准。
+**每个端口判过不过的数只有一个出处**（[决策 255](DECISIONS.md)）：指标表 `port-specs.json`。PortTool 判的是 exe 同目录下的那份，改了不用重编；编进 exe 的是初始值，源头是 `$PORTTOOL/src/ptspec/port-specs.json`，文件不在时照它写出，`PortTool specs --reset` 恢复。方案、面板卡片参数的默认值、测试程序都只写指标的键，数、比较方式、单位从表里取。这份说明写每个键判什么、数从哪来、签没签字，**不抄数字** —— 数字以那份文件为准。
 
 ## 怎么读
 
@@ -11,7 +11,7 @@
 | 适用 | 工装固件、用户级固件（板卡包编的 FixtureDemo）的实测都对它判；bootloader 不对指标，只查硬件配置和板卡包一致（决策 255） |
 | 状态 | **起步值**：工程上先定的数，等硬件工程师签字；**已签** |
 
-改一个数：改 `port-specs.json` 里那一条，表的 `version` 加一版，这里的依据跟着改。加一条：两边同时加。两边的键对不上、方案里写了数字、有指标没人用，检查都会报红（`$PORTTOOL` 的 `go test ./src/ptspec/`，跨仓的由 `$TEST` 的 P 系列查）。
+改一个数：现场改 exe 旁边的 `port-specs.json` 就生效（报告里标「edited」）；要定成正式标准，改仓库里的 `$PORTTOOL/src/ptspec/port-specs.json`，`version` 加一版，这里的依据跟着改，再发版。加一条：两边同时加。两边的键对不上、方案里写了数字、有指标没人用，检查都会报红（`$PORTTOOL` 的 `go test ./src/ptspec/`，跨仓的由 `$TEST` 的 P 系列查）。
 
 ## 固件
 

@@ -103,7 +103,7 @@ Tool     ToolFileName      = MK-TMYYMK-01(ADB)_1.3…
 
 ### 校准通道（`calibration`）
 
-方案顶层可以带一个 `calibration` 块，列出校准的四路和各自的单位、满量程。**它不是判据**：校准只取最小二乘的 k、b，不判残差、不拦 k、b；±1 % FS 是 AI / AO 读数 / 输出测试的判据（[决策 99](../../tables/DECISIONS.md)，改了[决策 90](../../tables/DECISIONS.md) 的「精度」一行）。
+方案顶层可以带一个 `calibration` 块，列出校准的四路和各自的单位、满量程。**它不是判据**：校准只取最小二乘的 k、b，不判残差、不拦 k、b；指标表的模拟量精度是 AI / AO 读数 / 输出测试的判据（[决策 99](../../tables/DECISIONS.md)，改了[决策 90](../../tables/DECISIONS.md) 的「精度」一行）。
 
 ```json
 "calibration": {

@@ -437,8 +437,8 @@ python tools/upload_and_watch.py --bin <build>/RAM_Speed.ino.bin --key <板子�
 | DO | 逐路带载，压降不超上限 | 硬件 | `dout.load`；上限 `drop_max` 默认 1 V **还没用良品实测定** | `dout.load` | `DO_Outputs`，人工 | — |
 | | PWM 占空比、频率 | 硬件 | `dout.square`（研发，人工） | 无此功能：PWM 只在工装和例程里测，不和工装比对（2026-11-14 定） | `DO_PWM`，人工 | — |
 | 继电器 | 逐路吸合、断开到设定次数 | 硬件 | `relay.cycle` | `relay.cycle` | `Relays`，人工 | — |
-| AI | 各测试点读数误差 ±1 % 满量程 | 硬件、`R3-10` | `ain.read1` / `read2` | `ain.read1` / `read2` | `AI_Inputs`，人工 | `T3-07`；`T3-21`（校准值在真板上生效） |
-| AO | 各测试点输出误差 ±1 % 满量程 | 硬件、`R3-10` | `aout.out1` / `out2`；带负载 `aout.load`（研发、老化） | `aout.out1` / `out2` | `AO_Outputs`，人工 | `T3-07`、`T3-25` |
+| AI | 各测试点读数误差在指标表的模拟量精度以内（[PORT-SPECS.md](../tables/PORT-SPECS.md)） | 硬件、`R3-10` | `ain.read1` / `read2` | `ain.read1` / `read2` | `AI_Inputs`，人工 | `T3-07`；`T3-21`（校准值在真板上生效） |
+| AO | 各测试点输出误差在指标表的模拟量精度以内 | 硬件、`R3-10` | `aout.out1` / `out2`；带负载 `aout.load`（研发、老化） | `aout.out1` / `out2` | `AO_Outputs`，人工 | `T3-07`、`T3-25` |
 
 ### 板上其他
 
@@ -474,7 +474,7 @@ python tools/upload_and_watch.py --bin <build>/RAM_Speed.ino.bin --key <板子�
 | 比什么 | 记录里的字段 | 默认容差 | 默认值从哪来 |
 |---|---|---|---|
 | 每一项、每一路的结论 | `items[].outcome`（按 `item` 和 `channel` 对上） | 必须相同 | 这些项的判据是过 / 不过，同一块板两套固件该给同一个结论 |
-| AI1、AI2 每个测试点 | 这一点的读数偏差 `dev_pct_fs`（% FS），两步相减 | 0.5 % FS | 判据 `ai1-read` / `ai2-read` 的 ±1 % FS 的一半：两步都过、却差了大半个判据带时要报出来。没实测过，上板后按实测改（[决策 164](../tables/DECISIONS.md)） |
+| AI1、AI2 每个测试点 | 这一点的读数偏差 `dev_pct_fs`（% FS），两步相减 | 0.5 % FS | 原先取判据 ±1 % FS 的一半；2026-12-14 判据收紧到指标表的模拟量精度（±0.5 % FS）后这个数要跟着重定，改成从指标表取（`$AI` TODO-fixture 131）。没实测过，上板后按实测改（[决策 164](../tables/DECISIONS.md)） |
 | AO1、AO2 每个测试点 | 同上，标准机读到的 | 0.5 % FS | 同上，判据 `ao1-out` / `ao2-out` |
 | 温度两路 | `ch1[1]`、`ch2[1]`（0.1 °C） | 2.0 °C | 两步之间隔几分钟，板子会升温。没实测过 |
 | 温度通道的基准 | `vdda`（mV） | 10 mV | 同一颗 VREFBUF，两边只差读法。没实测过 |

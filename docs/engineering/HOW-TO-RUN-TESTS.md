@@ -12,7 +12,7 @@
 | `$CORE_REPO` | P3、P4、P5、P15、P19、T2-21、T3-07、T3-08、T3-09、T3-10、T3-12、T3-22、T3-24、T3-25 | `python tests/selfcheck.py`（`--full` 加上约 45 分钟的 P5） |
 | `$TOOL` | T1-15、T1-35、T1-19 / T1-20 | `python tests/selfcheck.py` |
 | `$PORTTOOL` | T4-01、T4-02、T4-04、T4-05（T4-03 在 WSL 里另跑，见 [HOW-TO-RUN-PORTTOOL-TESTS.md](HOW-TO-RUN-PORTTOOL-TESTS.md)） | `TestCase/test.sh all`（`quick` 跳过浏览器那步） |
-| `$TEST` | 契约（P1、P2、P11、P20）、bootloader 替身上的整机用例（T1-18 等，见下文「主机侧测试」）、Renode（T1-37、T1-27、T3-05、T3-11）、`TestCase.exe`、上板脚本、T1-34 | `python tools/selfcheck.py`（`--quick` 跳过慢的；上板脚本不进自检） |
+| `$TEST` | 契约（P1、P2、P11、P20、P21）、bootloader 替身上的整机用例（T1-18 等，见下文「主机侧测试」）、Renode（T1-37、T1-27、T3-05、T3-11）、`TestCase.exe`、上板脚本、T1-34 | `python tools/selfcheck.py`（`--quick` 跳过慢的；上板脚本不进自检） |
 | `$ETSPROD` | T3-23 | `python -m unittest discover tests` |
 | `$PROD` | 文档检查 P7、P8、P9、P12、P13、P14、P18 | `python tools/check_docs.py` |
 
@@ -229,6 +229,7 @@ python tests/examples_build/build.py --only SDRAM  # 只挑一个库
 | `P18` | `$PROD/tools/gen_id_map.py --check` | **`ID-MAP.md` 的现行编号表和各文档里真正定义的编号一致** —— 那张表由这个脚本扫出来写进去（决议 69），手改或者新增编号忘了重新生成，都会报红。修法：`python tools/gen_id_map.py --write` | ✅ `$PROD` |
 | `P19` | `$CORE_REPO/tests/check_no_sector15_writes.py` | **core 里没有代码写扇区 15** —— 扫 `$CORE_REPO` 的 `cores/`、`libraries/`、`variants/`，见到 `0x081E0000`、`FLASH_SECTOR_7` 与 `FLASH_BANK_2` 同文件、或 `FLASH_SECTOR_TOTAL - 1` 就报红；`FLASH_EraseInitTypeDef` 变量没设 `VoltageRange` 也报红（残值会把扇区擦除变成整 bank 擦除）。扇区 15 只有 bootloader 能写，见 [BOOTLOADER-PROJECT-LAYOUT.md](../build/BOOTLOADER-PROJECT-LAYOUT.md)「Flash 分区」 | ✅ `$CORE_REPO` |
 | `P20` | `$TEST/tools/check_golden_vectors.py` | `$BOOT` 提交的 `golden_vectors.h` 和出货 IAPTool 现在生成的同一结构 | ✅ `$TEST` |
+| `P21` | `$TEST/tools/check_port_specs.py` | 端口指标表 `$PORTTOOL/src/ptspec/port-specs.json` 和说明 [PORT-SPECS.md](../tables/PORT-SPECS.md) 的键一一对应 | ✅ `$TEST` |
 
 ⚠️ **这张表和 `$TOOL`、`$TEST` 两个 `selfcheck.py` 的 `CATALOG` 由 `P7` 对账。**
 **新加一个步骤要同时动三处** —— `CATALOG`、这张表、以及模块文档里引用它的那条需求；
@@ -316,6 +317,14 @@ python tools/check_golden_vectors.py      # 在 $TEST 下
 ```
 
 用出货的 IAPTool 在临时目录重新生成一份黄金向量，和 `$BOOT/tests/bootloader_unit/golden_vectors.h` 比；不一样就失败，并打出去 `$BOOT` 更新的命令，**不写 `$BOOT`**。**只比结构**（12 个数组的长度和 5 个固定输入）：每次生成的密钥和签名都是随机的，没法逐字节比，所以证书长度变了抓得到、长度不变的格式变化抓不到。
+
+### P21 · 端口指标表和它的说明对得上
+
+```
+python tools/check_port_specs.py          # 在 $TEST 下
+```
+
+判据的数只在 `$PORTTOOL/src/ptspec/port-specs.json`（编进 PortTool），每个键判什么、依据、签没签字写在 [PORT-SPECS.md](../tables/PORT-SPECS.md)（决策 255）。两个仓、没有共享构建，一边加了键另一边不会报错，所以这里比：表里每个键在说明的键列里正好出现一次，说明里没有表里没有的键。方案和 PortTool 自己的代码不写数字、每个键都有人用，由 `$PORTTOOL` 的 `go test ./src/ptspec/` 查。退出码：0 对得上，1 对不上，2 少文件。
 
 ## 测试从哪读板子的输出（决策 147 落地后）
 

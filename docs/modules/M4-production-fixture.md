@@ -38,8 +38,9 @@ flowchart LR
 | **R4-01** | — | 硬件工程师能烧一个固件、双击一个 exe，就逐路测板上每个端口 | `T4-01` `T4-02` `T4-04` `T4-05` `T4-06` `T4-07` `T4-08` `T4-09` `T4-10` `T4-11` | 🟡 还差 DO 高侧 PWM 上限（等示波器）、干净电脑插 USB-RS232 |
 | **R4-02** | — | 工装（`PortTool`）在 Windows、Linux、macOS 上都能运行，三个平台的可执行文件一条命令一次生成（用户 2026-09-30 定） | `T4-03`（Linux）；macOS 还没有用例 | ❌ |
 | **R4-03** | — | 串口列表每个口显示它是什么芯片 / 设备；对端串口由用户选、记在本机，方案文件不写口名（[DECISIONS.md](../tables/DECISIONS.md) 第 73 条） | `T4-03`（单元测试 `$PORTTOOL/src/serialx/sysfs_test.go`、`$PORTTOOL/TestCase/host/porttool_plan/plan_test.go` 的 `TestSerialPeer*`) | ✅ |
+| **R4-04** | — | 每个端口判过不过的数只写在端口指标表一处，方案、卡片参数的默认值、测试程序都引用它，表和说明 [PORT-SPECS.md](../tables/PORT-SPECS.md) 对得上（[DECISIONS.md](../tables/DECISIONS.md) 第 255 条） | `P21`（单元测试 `$PORTTOOL/src/ptspec/ptspec_test.go`） | ✅ |
 
-**共 3 条。**
+**共 4 条。**
 
 `R4-01` 是这张表里唯一一条**还在做**的需求。已完成：
 14 个会话（`din` `dout` `relay` `ain` `aout` `temp` `rs232` `rs485` `can` `knx` `eth` `usb` `sd` `sdram`）、

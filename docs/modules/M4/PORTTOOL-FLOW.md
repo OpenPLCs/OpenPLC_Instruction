@@ -1268,7 +1268,7 @@ Stm32_Programmer_CLI 这条用于**写 flash**：找法和交付包 `start.cmd` 
 | 流程 | 「开始」→ 开这个口的会话（下表），电脑这头的对端照这个口的收发项接上 → 连续 2 帧收发正常后问人「拔掉……」（只有「停止」的问题，由板子的帧结束）→ 看到断了改问「插回……」→ 收发接上了就结束、停会话 | 人只动手、不点按钮，断没断、好没好全看板子报的帧 |
 | 记什么 | `recover_ms` 恢复用时：从「线回来了」那一帧到「收发接上了」那一帧，按帧里板子的 `t` 算，精度一个帧周期（500 ms）；`down_ms` 断了多久：从「断了」那一帧到「线回来了」那一帧；`lost` 断开期间丢的帧：这期间帧里 `miss` 的最大值（板子连续没等到回复的拍数）；`reset` 期间板子复位过没有（`t` 往回跳，同 C.3.1 的 `TickUnwrapper`）；RS232 另记 `reset_cause` | 都是板子已经报的字段，不加协议 |
 | 判据 | 判据方案里有这个口的 `<口>-recover` 步（`eth-recover`、`usb-recover`、`rs232-recover`、`rs485-recover`、`can-recover`、`knx-recover`）就判：做完后拿上面记的值按那一步的 `checks` 经 `ptcheck` 判，通过 / 不过，失败码同下面「失败码」（如 `eth.recover.recover_ms-range`）。没有这一步就只记录（`RECORDED`），卡上写「方案里没有判据：只记录」 | 决策 150「限值」、决策 44：判据只住方案文件 |
-| ↳ 方案里怎么写 | `PtSession` 步，`port` 和 `params` 同这个口的会话（下表），`"enabled": false`（`porttool run` 跑方案时不跑它：拔插只有面板的流程会做），`checks` 写在上面记的字段上；同其他测试项，改了判据就升 `limit_version`。随包的严 / 宽两份（`station6-poweron.json`、`station6-poweron-relaxed.json`）现在判据一样：**暂定** `recover_ms` ≤ 10000（`range` 只给 `max`）、`reset` = 0；`lost` 只记录不设限（它随断开时长变）。正式值由硬件工程师改方案文件 | 用户 2026-10-17 给的暂定值（决策 150） |
+| ↳ 方案里怎么写 | `PtSession` 步，`port` 和 `params` 同这个口的会话（下表），`"enabled": false`（`porttool run` 跑方案时不跑它：拔插只有面板的流程会做），`checks` 写在上面记的字段上；判据的数出自端口指标表（`eth.recover.recover_ms` 等，决策 255）：**暂定** `recover_ms` ≤ 10000、`reset` = 0；`lost` 只记录不设限（它随断开时长变）。正式值由硬件工程师在指标表里签 | 用户 2026-10-17 给的暂定值（决策 150） |
 | 结论 | 有判据时同其他测试项：通过 / 不过算进这个口的端口结论，停下算「未判」；只记录时不算进端口结论 | 同下面「端口结论」 |
 | 没做完 | 开始后 60 s 收发一直没接上（对端没接）：停下，原因 `not_linked`；问「拔掉」后 60 s 没看到断：停下，原因 `no_break`；问「插回」后 60 s 没接上：停下，原因 `no_recovery`，这时现发 `pt.list`，这个口的会话已经不在就改记 `board_reset`，并读 `pt.run reset.cause` 写进说明；人按「停止」：停下 | 决策 129：没测完是停下，不是出错 |
 

@@ -20,16 +20,16 @@
 | `R1-01`–`R1-46` | 需求（一句可判定的话） | 46 | [M1-firmware-upgrade.md](../modules/M1-firmware-upgrade.md) |
 | `R2-01`–`R2-04` | 需求（一句可判定的话） | 4 | [M2-ownership.md](../modules/M2-ownership.md) |
 | `R3-01`–`R3-26` | 需求（一句可判定的话） | 26 | [M3-app-runtime.md](../modules/M3-app-runtime.md) |
-| `R4-01`–`R4-03` | 需求（一句可判定的话） | 3 | [M4-production-fixture.md](../modules/M4-production-fixture.md) |
+| `R4-01`–`R4-04` | 需求（一句可判定的话） | 4 | [M4-production-fixture.md](../modules/M4-production-fixture.md) |
 | `T1-01`–`T1-17` `T1-18a`–`T1-18g` `T1-19`–`T1-41` | 测试用例 | 47 | [HOW-TO-RUN-TESTS.md](../engineering/HOW-TO-RUN-TESTS.md)、[M1-firmware-upgrade.md](../modules/M1-firmware-upgrade.md) |
 | `T2-01`–`T2-36` | 测试用例 | 36 | [HOW-TO-RUN-TESTS.md](../engineering/HOW-TO-RUN-TESTS.md)、[M2-ownership.md](../modules/M2-ownership.md) |
 | `T3-01`–`T3-27` | 测试用例 | 27 | [HOW-TO-RUN-TESTS.md](../engineering/HOW-TO-RUN-TESTS.md)、[M3-app-runtime.md](../modules/M3-app-runtime.md)、[ACCEPTANCE-CHECKLIST.md](ACCEPTANCE-CHECKLIST.md) |
 | `T4-01`–`T4-11` | 测试用例 | 11 | [M4-production-fixture.md](../modules/M4-production-fixture.md) |
-| `P1`–`P5` `P7`–`P9` `P11` `P13` `P15`–`P20` | 静态检查（不碰硬件，看源码和文档） | 16 | [HOW-TO-RUN-TESTS.md](../engineering/HOW-TO-RUN-TESTS.md) |
+| `P1`–`P5` `P7`–`P9` `P11` `P13` `P15`–`P21` | 静态检查（不碰硬件，看源码和文档） | 17 | [HOW-TO-RUN-TESTS.md](../engineering/HOW-TO-RUN-TESTS.md) |
 | `CHK-A1`–`CHK-A7` | 验收单的一项（A 改动后自检 / B 发版 / C 单板出厂） | 7 | [ACCEPTANCE-CHECKLIST.md](ACCEPTANCE-CHECKLIST.md) |
 | `CHK-B1`–`CHK-B9` | 验收单的一项（A 改动后自检 / B 发版 / C 单板出厂） | 9 | [ACCEPTANCE-CHECKLIST.md](ACCEPTANCE-CHECKLIST.md) |
 | `CHK-C1`–`CHK-C7` | 验收单的一项（A 改动后自检 / B 发版 / C 单板出厂） | 7 | [ACCEPTANCE-CHECKLIST.md](ACCEPTANCE-CHECKLIST.md) |
-| 第 1–39 41–51 53–207 条 | 决议（定了就不重开，除非出现它写明的重开条件） | 205 | [DECISIONS.md](DECISIONS.md) |
+| 第 1–39 41–51 53–255 条 | 决议（定了就不重开，除非出现它写明的重开条件） | 253 | [DECISIONS.md](DECISIONS.md) |
 
 <!-- END generated -->
 

@@ -393,7 +393,7 @@ CAN 两根信号跨板走 Upper Deck **J8 pin2（CAN_TXD_PB9）/ pin3（CAN_RXD_
 | 信号 | MCU 引脚 | 复用 | 说明 |
 |---|---|---|---|
 | `KNX_TX` | **PB14** | TIM12_CH1 / AF2 | 高 = 有源脉冲，低 = 空闲 |
-| `KNX_RX` | **PA10** | TIM1_CH3 / AF1 | ⚠️ **低 = 有源脉冲，高 = 空闲**（低有效，2026-09-09 实测，见下） |
+| `KNX_RX` | **PA10** | TIM1_CH3 / AF1 | ⚠️ **低 = 有源脉冲，高 = 空闲**（低有效，2026-09-09 实测，见下）。⚠️ 2026-12-15 板子 …0029 接带电总线：空闲时这根线上有约 30 kHz 的持续干扰，总线上的报文（电脑经 IP 网关每 5 s 收到的温度传感器）板子一条也解不出；…002F 在 2026-12-10 也有同样的噪声。来源未查明（TODO-fixture #26） |
 | `KNX_OK` | **PD7** | GPIO | STKNX pin 21，总线电源正常。⚠️ **这块板子上恒为 LOW，不跟总线走**，见下 |
 | `KNX_VCC_OK` | **PH12** | GPIO | STKNX pin 19，VCCCORE 正常 |
 | `KNX_Prog_LED` | **PG11** | GPIO | ⚠️ **这根线上没有 LED**：只经板间连接器到 Upper Deck J8-10，不接任何器件（Bridge 原理图 p5；`Production/UpperDeck/netlist.ipc` 的 `/KNX_PROG_LED`）。板上心跳灯是 LED3 `HBEAT`，经 R63 330R 接 **PE2** |

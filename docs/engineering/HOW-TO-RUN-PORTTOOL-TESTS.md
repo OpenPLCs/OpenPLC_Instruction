@@ -172,7 +172,7 @@ python host/renode/fixture.py --serve --panel   # Renode 一直开着，并起�
 
 `--survey` 和 `--serve` 只起被测板一块。不带 `--panel` 的 `--serve` 只打印端口名：`porttool run <方案> --port tcp:127.0.0.1:<端口>`；自己起面板时设环境变量 `PORTTOOL_TCP_BOARD=127.0.0.1:<端口>`，控制口菜单才列出它（没有东西能发现这种板子）。
 
-**判据**：出货方案 `$PORTTOOL/src/plans/station6-poweron.json` 里下表「跑」的 42 步由 PortTool 的 `run --port tcp:… --ref tcp:…` 执行，每步用方案自己的判据，全过才过；`fixture.py` 不另存判据，方案里改了限值这里跟着变（`RENODE_STEPS` 只列步骤 id 和个别更长的超时）。方案跑完后 `fixture.py` 再直接驱动两块板（不经 PortTool 的判据）证一遍 DO 经继电器到标准机 DI 的那条链：继电器吸合、八路 DO 都给高时标准机 DI1–8 全读 1；继电器断开、DO 仍给高时 DI1–6 读 0、DI7/DI8 仍读 1；再逐路只给一路 DO + 它的继电器，只有对应那路 DI 读 1——证明与门的门控和没有接错线，全对才过。镜像版本和 `$BOOT` 源码的 `PORTTOOL_VERSION` 不一致时不跑，提示先 `start.sh fixture`。
+**判据**：出货方案 `$PORTTOOL/src/plans/station6-poweron.json` 里下表「跑」的 42 步由 PortTool 的 `run --port tcp:… --ref tcp:…` 执行，每步用方案自己的判据，全过才过，只去掉速率下限（`*.rate_min`、`*.write_min`、`*.read_min`）和 `eth.wait_max_us`：模拟的 CPU 和桥接网络没有真实速度（`fixture.py` 的 `is_timing`，2026-12-15）；`fixture.py` 不另存判据，方案里改了限值这里跟着变（`RENODE_STEPS` 只列步骤 id 和个别更长的超时）。方案跑完后 `fixture.py` 再直接驱动两块板（不经 PortTool 的判据）证一遍 DO 经继电器到标准机 DI 的那条链：继电器吸合、八路 DO 都给高时标准机 DI1–8 全读 1；继电器断开、DO 仍给高时 DI1–6 读 0、DI7/DI8 仍读 1；再逐路只给一路 DO + 它的继电器，只有对应那路 DI 读 1——证明与门的门控和没有接错线，全对才过。镜像版本和 `$BOOT` 源码的 `PORTTOOL_VERSION` 不一致时不跑，提示先 `start.sh fixture`。
 
 | 方案里的步骤 | Renode 里 | 说明 |
 |---|---|---|

@@ -163,6 +163,7 @@
 | 键 | 类别 | 适用 | 状态 | 判什么 | 依据 |
 |---|---|---|---|---|---|
 | `knx.loop.bus`<br>`knx.loop.vcc`<br>`knx.loop.chars`<br>`knx.loop.bad` | 指标 | 工装、用户级 | 起步值 | KNX 回环 | 总线供电正常（STKNX 的 VCC_OK），TP1 9600 bit/s 上收到字符、0 个坏字符 |
+| `knx.ext.lost_to_pc`<br>`knx.ext.lost_to_board` | 指标 | 工装、用户级 | 起步值 | KNX 和电脑对发 | 板子往总线写 5 条、电脑的 KNX 接口写 5 条，两边各收到 5 条、不丢（决策 246、257） |
 | `knx.recover.recover_ms`<br>`knx.recover.reset` | 指标 | 工装、用户级 | 起步值 | KNX 线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
 
 ## 工装现在测不了的常规指标

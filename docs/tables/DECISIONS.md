@@ -4018,3 +4018,16 @@ bootloader 仓每个版本建 GitHub release，附 `OpenPLC_BootLoader-<版本>.
 **demo 的补齐**：2026-12-15 demo（协议 0.19.1）已有 KNX 对发（经板卡包 `OpenPLC_KNX`）和 DO PWM（经 `analogWrite`；同一对 DO 共用定时器，一次只能一路出波形，TODO-fixture #138），用户级和功能测试的项一致。
 
 **什么情况下重开**：产线节拍放不下逐档波特率或两项人工；或标准机能自动量 DO 压降和 PWM，那时这两项改成不要人。
+
+## 258 · 工装固件版本门是 PortTool 自己的，不进端口指标表；旧指标文件给提示
+
+2026-12-15 定。T4-10 里出过：PortTool 升级后，exe 旁边留着的旧 `port-specs.json` 还写着上一版工装的版本号（`fw.id.porttool` = "0.19.1"），而第 255 条规定判据以这份文件为准，于是新工装的 identity 步被判成版本不对、不合格。版本号本来就不是端口的指标，放进指标表反而被旧文件卡住。
+
+| 事 | 定案 |
+|---|---|
+| 版本门归谁 | 工装固件版本门是 PortTool 自己掌握的「我随包发的工装版本」，编进 exe（`$PORTTOOL/src/ptship` 的 `FixtureVersion`），一份；和工具版本一样靠手维护、发版时校对（`src/cmd/porttool/main.go` 的 `version`、`porttool.c` 的 `PORTTOOL_VERSION`、这份常量三者一致，`go test` 用 `TestFixtureVersionMatchesTool` 盯住，打交付包时 `tools/ptbuild` 再核对实际镜像的 `VERSION`）|
+| 方案怎么写 | identity 步的 `porttool` 字段改写 `"expect": "shipped_fixture"`（不写数、不写指标键），ptplan 读方案时把它填成对 `ptship.FixtureVersion` 的 `eq`。`ptspec_test` 的 `TestPlansWriteNoNumbers` 照旧禁止方案写 op/value，只额外放行这一个 `expect` 标记 |
+| 指标表 | 从 `port-specs.json` 和 [PORT-SPECS.md](PORT-SPECS.md) 删掉 `fw.id.porttool`，保留 `fw.id.uid`（只确认读到了板子），`version` 升到 `2026-12-15-b` |
+| 旧文件提示 | exe 旁边的 `port-specs.json` 的表版本比编进 exe 的初始值旧时，面板顶栏用大白话提示（zh/en/de），并给个按钮「放回初始指标」（走已有的 `ptspec.Reset` / `PortTool specs --reset`）。**不自动替换文件**（守第 255 条）：是否放回由人点。这个状态经 `/api/state` 的 `specStale` 字段暴露 |
+
+**什么情况下重开**：工装版本和工具版本需要第三位不同（现在要求完全相等，靠交付时核对实际镜像兜底）；或版本门要按板子型号分，不再是一份。

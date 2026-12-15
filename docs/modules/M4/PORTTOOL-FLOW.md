@@ -110,7 +110,7 @@ flowchart TB
 | `vref` | `src` `mv` `ok` | 模拟基准：`src=int`（片内 VREFBUF 2.5 V，开机默认）或 `src=ext`（VREFBUF 高阻，VREF+ 由外部接入），不带 `src` 只报当前。切换后重量一次 VREF+（`mv`），`ok` 同 `!ain` 的 `ok`。见 B.4「外部基准」（[决策 158](../../tables/DECISIONS.md)） |
 | `lse` | `drv` `ready` `start_ms`，失败时多 `fallback` | 32.768 kHz 晶振的驱动档：不带 `drv` 只报当前；`drv=low\|mlow\|mhigh\|high` 先关 LSE、设档、再开，计起振用时（最长 5 s），起不来就回 `mlow` 重起并报 `fallback=mlow`。RTC 停走起振那几秒，日期时间不清零。**选的档复位后还在**（LSE 靠电池一直开着，开机改不动），测完切回 `mlow`（[决策 159](../../tables/DECISIONS.md)） |
 | `lse.freq` | `ready` `hz` `ppm` `ms` | 32.768 kHz 晶振的频率：TIM16 的 TI1 接 LSE，每 8 个 LSE 周期捕获一次，累计约 1 s（`ms`）的定时器计数算出 `hz`（三位小数）和相对 32768 Hz 的 `ppm`（两位小数）。定时器时钟由 25 MHz 主晶振经 PLL 来，**主晶振的误差也算在里面**，所以只记录不判。LSE 没在跑时只回 `ready=0`（[决策 160](../../tables/DECISIONS.md)） |
-| `rtc.read` | `init` `clk` `date` `time` | 自己按需 `MX_RTC_Init()`。**只读不写** —— 备份域 `DR3` 里住着 bootloader 的 VBAT 见证值 |
+| `rtc.read` | `init` `clk` `date` `time` | 自己按需 `MX_RTC_Init()`。**只读不写** —— 备份域 `DR3` 里住着 bootloader 的 VBAT 见证值。读取走统一的 `PortRtc_ReadConsistent()`（`TestCase/common/port_rtc.h`）：先读一次 `RTC_DR` 解开谁留下的影子锁，再等影子重新同步（RSF），然后先时间后日期（TODO #122）。影子寄存器为什么会卡：读 `RTC_TR` / `RTC_SSR` 会把影子锁到有人读 `RTC_DR` 为止，锁住期间影子停更，只读 TR / SSR 不读 DR 的读者（包括盯着 `RTC_TR` 的 SWD 探针）会把时间冻住，软件复位才解。不用 BYPSHAD：它在备份域里，第 6 步恢复出厂后还会留到客户的 app 里 |
 | `led.blink` | `pin` `pulses` `half_ms` `observed=unknown` | PE2 闪六次。**没有回读，`observed` 永远是 unknown**，看没看见是人的判断 |
 | `knx.edges` | `busy` `bus` `shots` `moved` `edges` `dropped` `first_us` `width_us` | 发 `shots` 个单脉冲（默认 3），逐个记 KNX_RX 的每个边沿；每个脉冲的边沿序列（`H@+3us L@+38us` 这种，相对 TX 起点）打成散文行，`OK` 行给汇总：`moved` 有反应的脉冲数，`first_us` / `width_us` 第一个边沿的平均时刻和前两个边沿的平均间隔。KNX 会话在跑时不跑、回 `busy=1`；总线没电回 `bus=dead`、不发。逐边沿时序（[决策 87](../../tables/DECISIONS.md)） |
 | `knx.hist` | `busy` `bus` `tx` `rx` `miss` `w_min` `w_avg` `w_max` `d_min` `d_avg` `d_max` `w_hist` `d_hist` | 发 `bursts` 串、每串 200 个脉冲（默认 3 串，串间 1 s），报收发计数、KNX_RX 脉宽和 TX→RX 延迟的最小 / 平均 / 最大（µs）和两张 8 格直方图（逗号分隔的计数，格界在 `$BOOT/TestCase/KNX/knx_test.c` 的 `KNX_W_EDGES` / `KNX_D_EDGES`）。脉宽 / 延迟直方图（决策 87） |
@@ -490,7 +490,7 @@ stateDiagram-v2
 
 **怎么认出 demo**：`pt.caps` 表头和 `pt.id` 多一个 `demo=<例程版本>`，工装固件没有这个键。`porttool=` 是 demo 照着讲的协议版本，`T4-05` 要求它等于工装固件的 `PORTTOOL_VERSION`。
 
-**跑哪些项**：完整测试（功能 / 老化 / 用户级）要跑的每一项 demo 都跑得了（[决策 127](../../tables/DECISIONS.md)）；`T4-05` 拿测试项目录里用户级的每一项、按判据方案的步骤对 demo 的主机版跑一遍，查判据要的字段都在。用户级没有的项（编码器计数、KNX、复位原因、LED、RS485 引脚自检、SD 文件传递）demo 没有。
+**跑哪些项**：完整测试（功能 / 老化 / 用户级）要跑的每一项 demo 都跑得了（[决策 127](../../tables/DECISIONS.md)）；`T4-05` 拿测试项目录里用户级的每一项、按判据方案的步骤对 demo 的主机版跑一遍，查判据要的字段都在（执行器自己算的速率 `down_kbps` / `up_kbps` / `write_mbps` / `read_mbps` 不算，它们在 `ptseq.RateFields` 里，板子只报原始计数或 `write_ms` / `verify_ms`，速率由 `ptseq` 事后算，[决策 255](../../tables/DECISIONS.md)）。用户级没有的项（编码器计数、复位原因、LED、RS485 引脚自检、SD 文件传递）demo 没有。KNX 的 `knx.ext`（和 PC 互发 TP 报文）现在也是用户级（[决策 257](../../tables/DECISIONS.md)），demo 用板卡包的 `OpenPLC_KNX` API 实现，见下表 `knx` 行。
 
 | 命令 | demo |
 |---|---|
@@ -502,7 +502,7 @@ stateDiagram-v2
 | 端口 | demo 收的参数 | 和工装固件不同的地方 |
 |---|---|---|
 | `din` | `ch` `period` | 没有 `mode=quad`（编码器计数只在研发测试）；帧里照样带 `mode=level` |
-| `dout` | `ch` `mode` `duty` `period` | 没有 `mode=quad` / `cycles`（只有标准机送正交脉冲用，决策 107）；`duty` 只收 0 或 255：DO1/DO5 这样的一对共用一个定时器通道，`analogWrite` 的中间值会把另一路关掉（见例程 `DO_PWM`）。`res` 固定 8，帧里没有 `tick` |
+| `dout` | `ch` `mode` `res` `duty` `freq` `period` | 没有 `mode=quad` / `cycles`（只有标准机送正交脉冲用，决策 107）。PWM 经板卡包的 `analogWrite`：`res`（1..16 位）和 `freq` 都是全八路共用一个值（板卡包的 `analogWriteResolution` / `analogWriteFrequency` 是全局设定），工装固件是每路各一个；`duty` 收 0..2^res−1 的原始计数（这样 `duty=128 mode=hold` 能跑，`dout.square` 用）。DO1/DO5 这样的一对共用一个定时器通道，给一路设 PWM 会把另一路关掉（见例程 `DO_PWM`）。帧里没有 `tick`（共享中断率），`freq` 只在 `pt.caps` 里 |
 | `relay` | `ch` `mode` `on` `close` `open` `count` | 无 |
 | `ain` | `ch` `period` | 原始码按 16 位读（和工装固件同一刻度，面板的换算照用），读完 ADC 回 12 位。多 `cal=`（校准值状态）和 `ai1_mv=` / `ai2_ua=`：经 `openplcReadAI1_mV` / `openplcReadAI2_mA` 套用扇区 15 校准值后的端子值，只记录 |
 | `aout` | `ch` `mv` `period` | `mv=` 同义（DAC 引脚毫伏）：demo 把它折成标称电流、按板上校准值正算一遍交给 `openplcWriteAO_mA`，API 反算回同一个 DAC 值，所以端子上和工装固件一样，走的是用户 app 的路径。正算后超出 0–20 mA 的被 API 夹住（`mv=0` 遇到负的偏移时 DAC 不是 0）。多 `cal=` |
@@ -510,11 +510,11 @@ stateDiagram-v2
 | `rs232` | `baud` `period` | 无：切控制口波特率的做法同 B.7（决策 104），`rxlines=` 是 demo 收到的命令行数 |
 | `rs485` | `baud` `period` | 帧里没有 `overrun`：板卡包的串口中断自己清掉溢出标志，sketch 数不到；判据「无溢出」带 `if_present`，只在帧里有这个字段时判，所以只判工装固件 |
 | `can` | `baud` `mode` `period` | `mode` 只有 `normal`、`echo`；没有 `info=` 行 |
-| `eth` | `mode` `port` `ip` `period` | `mode` 只有 `echo`、`mirror`（没有 `sink` / `source`，所以 `eth.xfer` 的上下行两步不跑，只跑回送，C.3.6「一项跑哪几步」）；`ip=` 同工装固件（`dhcp` 或固定地址，网关 .1）。`eth.link` 经板卡包 `OpenPLC_Net` 的 `ETH_PHY_IO_ReadReg` 读 PHY，网络此时已由 core 起好 |
+| `eth` | `mode` `port` `ip` `period` | `mode` 只有 `echo`、`mirror`（没有 `sink` / `source`，所以 `eth.xfer` 的上下行两步不跑，只跑回送，C.3.6「一项跑哪几步」）；`ip=` 同工装固件（`dhcp` 或固定地址，网关 .1）。`eth.link` 经板卡包 `OpenPLC_Net` 的 `ETH_PHY_IO_ReadReg` 读 PHY，网络此时已由 core 起好。`!eth` 帧带 `loop_hz`、`eth_wait_max_us`（[决策 254](../../tables/DECISIONS.md)：超循环每秒遍数、一遍最久离开以太网的时间）：demo 数自己的 `fx_poll` 遍数，毫秒分辨率，不是工装固件的微秒 |
 | `usb` | `mode` `period` | `mode` 只有 `echo`、`mirror`、`info`（没有 `sink` / `source`，`usb.xfer` 的上下行两步不跑） |
 | `sd` | `period` | `sd.probe` 经 `OpenPLC_SD` 的 `Sd2Card` 识别卡，没有 `err=`：板卡包不给 SDMMC 的错误码。`sd.integrity` / `sd.speed` 用 `SD.begin()` 挂卡、FatFs 读写；`SD.begin()` 不成功时 `fresult=-1`（板卡包不给挂载的 FRESULT） |
 | `sdram` | — | 和工装固件一样是保持会话（`kind=session`，`wait`、`period`，帧字段和拒收原文相同），另带 `pt.run` 的 `sdram.probe`、`sdram.sweep`，都经 `OpenPLC_SDRAM`：板卡包自己配 SDRAM 刷新，保持会话测的就是它（[决策 184](../../tables/DECISIONS.md)）。`ready=` 是 `SDRAM.begin()` 的结果，它自带一遍读回，所以数据线、地址线坏时多半报 `ready=0`，不是 `ready=1 databus=0` |
-| `knx` | 不在 demo 里 | 只在研发测试 |
+| `knx` | `mode` `period` `ga` `src` `val` | 只有 `mode=frames`（和 PC 互发 TP 报文，`knx.ext`，[决策 257](../../tables/DECISIONS.md)）：经板卡包 `OpenPLC_KNX` 的 `KNX.onBusFrame` / `KNX.sendGroupWrite` 收发 GroupValueWrite，`pt.set knx tx=<ga>:<v>`（或 `:x<十六进制八位组>`）发一帧，收到的报文作 `!knx.rx … crc=raw raw=<点分十六进制>` 上报（板卡包已校验过校验字节，只有 raw 一种，没有工装固件的 `inv=`）。没有 `mode=loopback` / `listen`；`!knx` 帧也没有工装固件的位引擎统计（`bus` `vcc` `ok` `idle` `pulses` `dropped` `chars` `bad` `mismatch` `w_avg` `d_avg` `quiet_ms` `crc_raw` `crc_inv` `crc_bad` `acks` `ack_other` `partial`），只带 `rx_frames` `tx_frames`。KNX 是只记录的诊断口（[决策 9](../../tables/DECISIONS.md)），不算端口结论。工装固件 `mode=frames` 的 `!knx` 帧原来超过 `PORTTOOL_REPLY_MAX`（192），已拆成 `!knx` + `!knx.sum` 两行（TODO #137）；但 demo 这边的 `!knx` 只有 `rx_frames` `tx_frames`、没有工装的位引擎统计，逐字段仍对不上，所以 `T4-05` 还是不逐字段比对 knx 帧（`noFrameParity` 里留着 `knx`，2026-12-15 试过去掉会 `FAIL`），改由 `knx.ext` 项对两块板各跑一遍兜住 |
 
 ---
 ---
@@ -693,7 +693,7 @@ Klemmblock A，Lower Deck。代码 porttool_dout.c（`$BOOT/TestCase/porttool/po
 
 速率用板子帧里的字节数算，不用 PC 端写出去的字节数：PC 写进系统缓冲就算写完，比真正到板子的多。面板手动选 `sink` / `source` 时 PC 端同样按这两行做（`ptpanel/link.go`）。
 
-**最长多久没处理网口**（`eth` 帧的 `loop_hz`、`eth_wait_max_us`，工装 0.19.0 起，[决策 254](../../tables/DECISIONS.md)）：所有会话、命令口和网口共用一个主循环。百兆满速时 32 个收包描述符只够装约 4 ms 的包，主循环离开网口超过这个时间，网口就丢包、TCP 下载塌下去。量的是上一次处理网口结束到下一次开始，处理网口本身不算：满速回送时一次处理就要 1～4 ms，但那段时间正在取包。2026-12-13 逐个会话和网口一起跑：多数 0.3 ms，CAN 0.5 ms，KNX 约 2 ms（位操作发送，一个字符 1.35 ms）；RS485 原来 20 ms（等回复的空转），改成中断收发后 0.3 ms。面板上显示；真板用例 T4-11 判 ≤ 4000 µs。
+**最长多久没处理网口**（`eth` 帧的 `loop_hz`、`eth_wait_max_us`，工装 0.19.0 起，[决策 254](../../tables/DECISIONS.md)）：所有会话、命令口和网口共用一个主循环。百兆满速时 32 个收包描述符只够装约 4 ms 的包，主循环离开网口超过这个时间，网口就丢包、TCP 下载塌下去。量的是上一次处理网口结束到下一次开始，处理网口本身不算：满速回送时一次处理就要 1～4 ms，但那段时间正在取包。2026-12-13 逐个会话和网口一起跑：多数 0.3 ms，CAN 0.5 ms，KNX 原来约 2 ms（位操作原地发送，一个字符 1.35 ms）；RS485 原来 20 ms（等回复的空转），改成中断收发后 0.3 ms。KNX 已改成定时器非阻塞发送（TODO #128，`KNX_Test_SessionSendChar` 入队即返回，位引擎在 TIM12 更新中断里走；编译开关 `KNX_TX_BLOCKING=1` 可恢复旧的阻塞发送），主循环一圈的 KNX 时间应降到几微秒（frames 模式的 TP1 仲裁 `knx_wait_bus_idle` 仍是有界阻塞，总线安静时立即返回）。⚠️ **待上板用 T4-11 复测（尤其 KNX frames + 网口同时满速）**。面板上显示；真板用例 T4-11 判 ≤ 4000 µs。
 
 **电脑经 Wi-Fi 连板子时，刚做完上传 / 回送紧接着测下载会偏低**：约 8.6 MB/s，上一会话停后 8～11 秒才回到满速；不在板子上，ST-Link 复位板子后照样低（2026-12-14）。电脑网线直连板子时上传、回送之后紧接着下载都是 11.3 MB/s（百兆 TCP 的上限），不掉。方案里下载排在上传之前，单跑一轮不受影响。
 
@@ -725,7 +725,7 @@ Klemmblock A，Lower Deck。代码 porttool_dout.c（`$BOOT/TestCase/porttool/po
 | **板子做什么** | `ga=none` 时不按周期发，只发 `pt.set knx tx=` 叫它发的那一条 GroupValueWrite（源地址是会话的 `src=`）；收到的每条报文和确认字节照常报出来 |
 | **敲什么** | `pt.start knx mode=frames ga=none period=500`；发一条 `pt.set knx tx=1/2/3:1`（组地址 主/中/子，值 0–63，放进 APDU 的 6 位短值），或 `tx=1/2/3:x0CA1`（`x` 后 1–6 字节十六进制数据，跟在 APCI 后面，比如 DPT 9 温度 23.7；决策 220）；改源地址 `pt.set knx src=1.1.250`。`tx=` 只在 `mode=frames` 下收 |
 | **事件帧** | 发出 `!knx.tx … dst=1/2/3 val=1 idle=1 raw=…`（数据式是 `val=x0CA1`）；收到 `!knx.rx … crc=raw｜inv｜bad … raw=… inv=…`，单字节是确认（`crc=ack｜nak｜busy｜bad`）。面板按 `raw=`（`crc=inv` 时按反相那份）自己解源地址、目的地址、类型和值 |
-| **周期帧** | 照常的 `!knx`：`bus` `vcc` `pulses` `dropped` `chars` `bad` `w_avg` `d_avg`，frames 模式多 `rx_frames` `tx_frames` `crc_raw` `crc_inv` `crc_bad` `acks` `ack_other` `partial` |
+| **周期帧** | 照常的 `!knx`：`bus` `vcc` `pulses` `dropped` `chars` `bad` `w_avg` `d_avg`（还有 `ok` `idle` `mismatch` `quiet_ms`）；frames 模式的帧层计数 `rx_frames` `tx_frames` `crc_raw` `crc_inv` `crc_bad` `acks` `ack_other` `partial` 另起一行 `!knx.sum`（两组合在一行超过 `PORTTOOL_REPLY_MAX` 192 会被截断，TODO #137 拆开；面板在 `ptlib/knxwin.go` 把两行并进板子那栏） |
 | **判不判** | 不判，只记录；KNX 端口结论照旧由 `knx.loop` 给 |
 
 板子在同一对线上收得到自己发的那条，所以板子每发一条，表里多一行板子自己的「收」。

@@ -24,7 +24,7 @@
 
 | 键 | 类别 | 适用 | 状态 | 判什么 | 依据 |
 |---|---|---|---|---|---|
-| `reset.cause.cause`<br>`reset.cause.cause_2` | 指标 | 工装、用户级 | 起步值 | 开机原因不是看门狗复位 | 看门狗复位说明板子到工位之前自己卡死过；上电、按键、软件、欠压复位都是正常到达工位的方式，不判 |
+| `reset.cause.cause`<br>`reset.cause.cause_2` | 指标 | 工装 | 起步值 | 开机原因不是看门狗复位 | 看门狗复位说明板子到工位之前自己卡死过；上电、按键、软件、欠压复位都是正常到达工位的方式，不判 |
 
 ## SDRAM
 
@@ -54,7 +54,7 @@
 | `eth.wait_max_us` | 指标 | 工装、用户级 | 起步值 | 主循环最长多久没处理网口 | 满速时 32 个收包描述符只扛约 4 ms（决策 254），超过就丢包、速率塌 |
 | `eth.up.tx_bytes`<br>`eth.up.rate_min` | 指标 | 工装、用户级 | 起步值 | 网口上传（板子 → 电脑） | 同下载：下限 75000 kbit/s，约上限的 80%。实测 83.2 Mbit/s（2026-12-14），决策 254 实测约 10.1 MB/s |
 | `eth.mirror.link`<br>`eth.mirror.conn`<br>`eth.mirror.drop`<br>`eth.mirror.peer_sent`<br>`eth.mirror.peer_lost`<br>`eth.mirror.peer_bad`<br>`eth.mirror.rate_min` | 指标 | 工装、用户级 | 起步值 | 网口双向同时（板子原样送回） | 链路、连接在，板子没丢帧，电脑这边 0 丢、0 坏。每方向速率下限 60000 kbit/s：电脑双向收发自己有开销，实测每方向 79.4 Mbit/s（2026-12-14），留约 25% |
-| `eth.recover.recover_ms`<br>`eth.recover.reset` | 指标 | 工装、用户级 | 起步值 | 网线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
+| `eth.recover.recover_ms`<br>`eth.recover.reset` | 指标 | 工装 | 起步值 | 网线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
 | `eth.aging.ok` | 指标 | 工装 | 起步值 | 老化：网口后台收发 | 板子自己判收发对得上（ok=1） |
 
 ## USB
@@ -65,7 +65,7 @@
 | `usb.down.rx_bytes`<br>`usb.down.rate_min` | 指标 | 工装、用户级 | 起步值 | USB 下载（电脑 → 板子） | USB 全速 12 Mbit/s，批量传输有效上限约 9.7 Mbit/s（每帧 19 包 × 64 字节），CDC 常规只能到上限的 40–60%。实测 5.8 Mbit/s（2026-12-14），下限 4000 kbit/s，约实测 70% |
 | `usb.up.tx_bytes`<br>`usb.up.rate_min` | 指标 | 工装、用户级 | 起步值 | USB 上传（板子 → 电脑） | 同下载。实测 4.6 Mbit/s（2026-12-14），下限 3500 kbit/s，约实测 75% |
 | `usb.mirror.state`<br>`usb.mirror.enum`<br>`usb.mirror.drop`<br>`usb.mirror.peer_sent`<br>`usb.mirror.peer_lost`<br>`usb.mirror.peer_bad`<br>`usb.mirror.rate_min` | 指标 | 工装、用户级 | 起步值 | USB 双向同时 | 枚举在、没有重新枚举、板子没丢，电脑这边 0 丢、0 坏。每方向实测 3.9 Mbit/s（2026-12-14），下限 3000 kbit/s，约实测 75% |
-| `usb.recover.recover_ms`<br>`usb.recover.reset` | 指标 | 工装、用户级 | 起步值 | USB 线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
+| `usb.recover.recover_ms`<br>`usb.recover.reset` | 指标 | 工装 | 起步值 | USB 线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
 | `usb.aging.ok` | 指标 | 工装 | 起步值 | 老化：USB 后台收发（「USB 陪跑」时） | 板子自己判收发对得上（ok=1） |
 
 ## RTC 和 32.768 kHz 晶振
@@ -73,16 +73,16 @@
 | 键 | 类别 | 适用 | 状态 | 判什么 | 依据 |
 |---|---|---|---|---|---|
 | `rtc.read.clk`<br>`rtc.read.text` | 确认 | 工装、用户级 | 起步值 | RTC 时钟源和读数 | 确认 RTC 走 LSE、读得出时间（[HARDWARE-FACTS.md](../hardware/HARDWARE-FACTS.md)「RTC 走 LSE」）。走时精度不判：市面 ±60 s/月（西门子 S7-1200，约 ±23 ppm），本板 2026-11-03 实测 +44 ppm，超出（多半是晶振负载电容配小了），要改硬件 |
-| `rtc.lsefreq.drift_max_ppm` | 指标 | 工装、用户级 | 起步值 | 32.768 kHz 晶振频率的漂移 | 连量几分钟，频率变化不超过这个数；实测 10 分钟漂 0.45 ppm（[HARDWARE-FACTS.md](../hardware/HARDWARE-FACTS.md)「时钟源」）。绝对偏差含 HSE 自己的误差，不判（决策 164） |
-| `rtc.lsemargin.start_ms_max` | 指标 | 工装、用户级 | 起步值 | 32.768 kHz 晶振起振时间 | 比固件的 5 秒超时低一档；实测各驱动档都是 130 ms 左右（[HARDWARE-FACTS.md](../hardware/HARDWARE-FACTS.md)「时钟源」） |
+| `rtc.lsefreq.drift_max_ppm` | 指标 | 工装 | 起步值 | 32.768 kHz 晶振频率的漂移 | 连量几分钟，频率变化不超过这个数；实测 10 分钟漂 0.45 ppm（[HARDWARE-FACTS.md](../hardware/HARDWARE-FACTS.md)「时钟源」）。绝对偏差含 HSE 自己的误差，不判（决策 164） |
+| `rtc.lsemargin.start_ms_max` | 指标 | 工装 | 起步值 | 32.768 kHz 晶振起振时间 | 比固件的 5 秒超时低一档；实测各驱动档都是 130 ms 左右（[HARDWARE-FACTS.md](../hardware/HARDWARE-FACTS.md)「时钟源」） |
 | `rtc.aging.ready` | 指标 | 工装 | 起步值 | 老化：32.768 kHz 晶振在跑 | 老化中能量出频率就算在跑；偏差上限取研发卡片上的 ppm 上限，不设就只记录 |
 
 ## 指示灯
 
 | 键 | 类别 | 适用 | 状态 | 判什么 | 依据 |
 |---|---|---|---|---|---|
-| `led.blink.pin`<br>`led.blink.pulses` | 指标 / 确认 | 工装、用户级 | 起步值 | 心跳灯 LED3 | 确认驱动的是 PE2；人数到命令要求的 6 次 |
-| `led.blink_any.pin`<br>`led.blink_any.pulses` | 指标 / 确认 | 工装、用户级 | 起步值 | 心跳灯 LED3（冒烟测试） | 冒烟测试只确认驱动了、闪过 |
+| `led.blink.pin`<br>`led.blink.pulses` | 指标 / 确认 | 工装 | 起步值 | 心跳灯 LED3 | 确认驱动的是 PE2；人数到命令要求的 6 次 |
+| `led.blink_any.pin`<br>`led.blink_any.pulses` | 指标 / 确认 | 工装 | 起步值 | 心跳灯 LED3（冒烟测试） | 冒烟测试只确认驱动了、闪过 |
 
 ## 数字输出 DO
 
@@ -90,9 +90,9 @@
 |---|---|---|---|---|---|
 | `dout.hold.mode`<br>`dout.hold.ch1`<br>`dout.hold.ch8` | 确认 | 工装、用户级 | 起步值 | DO 全开 | 确认命令生效 |
 | `dout.drop.value` | 指标 | 工装、用户级 | 起步值 | DO 带载压降（供电电压 − 端子电压） | 市面：三菱 FX5U 晶体管输出导通电压 ≤ 1.0 V（Y0–Y3）/ ≤ 1.5 V（其余）；西门子 S7-1200 1214C 导通电阻 ≤ 0.6 Ω，0.5 A 时约 0.3 V；IEC 61131-2 允许到 3 V。取 1 V，和 FX5U 高速输出一档 |
-| `dout.blink.mode` | 确认 | 工装、用户级 | 起步值 | DO 翻转 | 确认命令生效 |
-| `dout.blink_seen.value` | 指标 | 工装、用户级 | 起步值 | 人数 DO 翻转次数 | 命令翻 6 次，人数 5–7 次都算过（数漏或数多一次） |
-| `dout.low.max_v` | 指标 | 工装、用户级 | 起步值 | DO 关断时端子电压 | 市面：西门子 S7-1200 1214C 带 10 kΩ 负载时 ≤ 0.1 V、漏电 ≤ 10 µA；三菱 FX5U 漏电 ≤ 0.1 mA。我们的测法没规定负载（万用表空载量到的是漏电在高阻上的电压），先取 ≤ 1 V；定下负载后收紧到 0.1 V |
+| `dout.blink.mode` | 确认 | 工装 | 起步值 | DO 翻转 | 确认命令生效 |
+| `dout.blink_seen.value` | 指标 | 工装 | 起步值 | 人数 DO 翻转次数 | 命令翻 6 次，人数 5–7 次都算过（数漏或数多一次） |
+| `dout.low.max_v` | 指标 | 工装 | 起步值 | DO 关断时端子电压 | 市面：西门子 S7-1200 1214C 带 10 kΩ 负载时 ≤ 0.1 V、漏电 ≤ 10 µA；三菱 FX5U 漏电 ≤ 0.1 mA。我们的测法没规定负载（万用表空载量到的是漏电在高阻上的电压），先取 ≤ 1 V；定下负载后收紧到 0.1 V |
 | `dout.aging.ok` | 指标 | 工装 | 起步值 | 老化：DO → 继电器 → DI 一路走完 | 板子自己在老化中判：每路 DO 经继电器回到 DI，读到的对得上就记 ok=1（PORTTOOL-FLOW C.3.9） |
 
 ## 数字输入 DI
@@ -137,34 +137,34 @@
 | 键 | 类别 | 适用 | 状态 | 判什么 | 依据 |
 |---|---|---|---|---|---|
 | `rs232.loop.miss`<br>`rs232.loop.rxlines` | 指标 | 工装、用户级 | 起步值 | RS232 收发 | 115200 波特 0 丢（收发器 MAX3221 约 250 kbps 以内）；收到行数 ≥ 1 只确认真的收到了 |
-| `rs232.recover.recover_ms`<br>`rs232.recover.reset` | 指标 | 工装、用户级 | 起步值 | RS232 线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
+| `rs232.recover.recover_ms`<br>`rs232.recover.reset` | 指标 | 工装 | 起步值 | RS232 线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
 | `rs232.aging.ok` | 指标 | 工装 | 起步值 | 老化：RS232 后台收发 | 板子自己判收发对得上（ok=1） |
 
 ## RS485
 
 | 键 | 类别 | 适用 | 状态 | 判什么 | 依据 |
 |---|---|---|---|---|---|
-| `rs485.pins.checked`<br>`rs485.pins.busy`<br>`rs485.pins.follows` | 指标 | 工装、用户级 | 起步值 | RS485 方向脚 | DE 跟着发送走、总线不被占 |
+| `rs485.pins.checked`<br>`rs485.pins.busy`<br>`rs485.pins.follows` | 指标 | 工装 | 起步值 | RS485 方向脚 | DE 跟着发送走、总线不被占 |
 | `rs485.peer.miss`<br>`rs485.peer.junk`<br>`rs485.peer.overrun` | 指标 | 工装、用户级 | 起步值 | RS485 和电脑对发 | 115200 波特（三菱 FX5U 板载 RS485 最高 115.2 kbps）下 0 丢、0 乱码、0 溢出 |
-| `rs485.recover.recover_ms`<br>`rs485.recover.reset` | 指标 | 工装、用户级 | 起步值 | RS485 线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
+| `rs485.recover.recover_ms`<br>`rs485.recover.reset` | 指标 | 工装 | 起步值 | RS485 线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
 
 ## CAN
 
 | 键 | 类别 | 适用 | 状态 | 判什么 | 依据 |
 |---|---|---|---|---|---|
-| `can.ext.miss`<br>`can.ext.rx_frames`<br>`can.ext.junk`<br>`can.ext.lec` | 指标 | 工装、用户级 | 起步值 | CAN 外部回环 | 收发器 ISO1044 支持到 1 Mbit/s；0 丢、0 乱码、协议错误码 LEC = 0，至少收到 4 帧 |
+| `can.ext.miss`<br>`can.ext.rx_frames`<br>`can.ext.junk`<br>`can.ext.lec` | 指标 | 工装 | 起步值 | CAN 外部回环 | 收发器 ISO1044 支持到 1 Mbit/s；0 丢、0 乱码、协议错误码 LEC = 0，至少收到 4 帧 |
 | `can.ref_echo.mode`<br>`can.ref_echo.junk` | 确认 | 工装、用户级 | 起步值 | 标准机 CAN 进入回送 | 确认命令生效 |
 | `can.peer.rx_frames`<br>`can.peer.junk`<br>`can.peer.lec` | 指标 | 工装、用户级 | 起步值 | CAN 和标准机对发 | 同外部回环 |
 | `can.pc.rx_frames`<br>`can.pc.junk`<br>`can.pc.lec` | 指标 | 工装、用户级 | 起步值 | CAN 和电脑（CANable）对发 | 同外部回环 |
-| `can.recover.recover_ms`<br>`can.recover.reset` | 指标 | 工装、用户级 | 起步值 | CAN 线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
+| `can.recover.recover_ms`<br>`can.recover.reset` | 指标 | 工装 | 起步值 | CAN 线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
 
 ## KNX
 
 | 键 | 类别 | 适用 | 状态 | 判什么 | 依据 |
 |---|---|---|---|---|---|
-| `knx.loop.bus`<br>`knx.loop.vcc`<br>`knx.loop.chars`<br>`knx.loop.bad` | 指标 | 工装、用户级 | 起步值 | KNX 回环 | 总线供电正常（STKNX 的 VCC_OK），TP1 9600 bit/s 上收到字符、0 个坏字符 |
+| `knx.loop.bus`<br>`knx.loop.vcc`<br>`knx.loop.chars`<br>`knx.loop.bad` | 指标 | 工装 | 起步值 | KNX 回环 | 总线供电正常（STKNX 的 VCC_OK），TP1 9600 bit/s 上收到字符、0 个坏字符 |
 | `knx.ext.lost_to_pc`<br>`knx.ext.lost_to_board` | 指标 | 工装、用户级 | 起步值 | KNX 和电脑对发 | 板子往总线写 5 条、电脑的 KNX 接口写 5 条，两边各收到 5 条、不丢（决策 246、257） |
-| `knx.recover.recover_ms`<br>`knx.recover.reset` | 指标 | 工装、用户级 | 起步值 | KNX 线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
+| `knx.recover.recover_ms`<br>`knx.recover.reset` | 指标 | 工装 | 起步值 | KNX 线拔掉再插回 | 10 秒内自己恢复、板子不复位（决策 150） |
 
 ## 工装现在测不了的常规指标
 

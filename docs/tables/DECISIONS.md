@@ -3513,7 +3513,7 @@ bootloader 仓每个版本建 GitHub release，附 `OpenPLC_BootLoader-<版本>.
 | d 能用就把配套接口切过去 | 芯片是本包工装固件（`shipped`）时，按芯片 UID 找控制口：对候选串口（跳过被别的工位 / 程序占用的）逐个问 `pt.id`，UID 对上的那个口就是控制口（复用 `line.go` 的 `probeID`、`match.go` 的候选口机制；模拟板 UID 固定 `00FACADE00FACADE00FACADE`），登记为 1 号工位控制口并连上；随后板子 USB（按 UID 算的序列号，决策 163）、网口（连上后探地址）、RS485/CAN（原自动匹配）跟着切。切完 UI 一句短话说切了什么，细节进「?」（决策 213/216） |
 | e 看门（不是同一块板） | 1 号工位同时有 ST-Link 和控制口、且 ST-Link 芯片 UID ≠ 控制口板子 `pt.id` 的 UID 时：短词「不是同一块板」，「?」里给两个 UID；经 ST-Link 的写操作（烧录、恢复出厂、第 6 步）一律拒做并说这个理由，直到纠正——**闪板子灯不拒**（那是人找板子的手段）。纯函数 `guardMismatch(stUID, ctlUID)`（两个都知道且不等才算）。手选控制口时，反过来自动选中芯片 UID 和它对上的那个插着的 ST-Link（`stlinkForUID`） |
 | f 没上电 | 短词「板子没上电」，别的什么都不做 |
-| g 自动设 BOR | 上电的板子一出现（选中 ST-Link 时，以及连接区每秒轮询第一次看到登记探针后面有上电板子时），经 ST-Link 读欠压复位档位（`FLASH->OPTSR_CUR` 的 BOR_LEV，第 3:2 位）；不是 3 档（2.7 V）就用**自己写的选项字节代码**自动设成 3 档，不提醒、正常情况下 UI 一句不说（用户 2026-12-07：「BOR 根据芯片自动设置，不用提醒」）。每块板只做一次（按芯片 UID 记），改动都写进面板日志（「已自动把欠压复位档位从 0 档设到 3 档（板子 …uid8）」）便于追溯。做法（`src/stlinkusb/bor.go`，RM0433 + `$BOOT` 的 CMSIS `stm32h743xx.h`、HAL `stm32h7xx_hal_flash.{c,h}` 事实，自己写不抄）：读 OPTSR_CUR；`RDP != 0xAA` 或开了安全位或上次改动报过错就**拒写**；把 OPTSR_CUR 原样拷进 OPTSR_PRG、只把 BOR_LEV 两位改成 11（别的位一位不动）；`OPTKEYR` 写 `0x08192A3B`、`0x4C5D6E7F` 解锁→写 OPTSR_PRG→OPTCR 置 OPTSTART→轮询 OPTSR_CUR 的 OPT_BUSY（超时报错）→查 OPTCHANGEERR→重新上锁→读回 OPTSR_CUR 校验 BOR_LEV==3 且其余位和改前完全一致。**不擦 flash、不复位、不停核**（HAL 就是在运行态下这么做的，不需要停核）。H7 上设 OPTSTART 只是把改动生效、不触发系统复位（HAL 的 `OB_Launch` 不复位，和 F4/F7 不同），新档位在 OPT_BUSY 清零后立即生效、读 OPTSR_CUR 就能确认，所以本代码不发复位；用户接受万一被断电上电一次的重启。纯逻辑（算新 PRG 字、校验、时序）在假寄存器文件上单元测试，含拒写用例（RDP≠0xAA、安全位、OPT_BUSY 超时、OPTCHANGEERR）。失败时连接区 ST-Link 行短词「BOR 没设上」、原因进「?」（决策 213/216）。`stlinkusb.ReadBOR`（只读）/ `EnsureBOR`（读+必要时写）；测试实例照旧拒真写，假探针源加 `bor=`/`borfail=` 以便 T4-02 看到自动设置和失败短词 |
+| g 自动设 BOR | 上电的板子一出现（选中 ST-Link 时，以及连接区每秒轮询第一次看到登记探针后面有上电板子时），经 ST-Link 读欠压复位档位（`FLASH->OPTSR_CUR` 的 BOR_LEV，第 3:2 位）；不是 3 档（2.7 V）就用**自己写的选项字节代码**自动设成 3 档，不提醒、正常情况下 UI 一句不说（用户 2026-12-07：「BOR 根据芯片自动设置，不用提醒」）。每块板只做一次（按芯片 UID 记），改动都写进面板日志（「已自动把欠压复位档位从 0 档设到 3 档（板子 …uid8）」）便于追溯。做法（`src/stlinkusb/bor.go`，RM0433 + `$BOOT` 的 CMSIS `stm32h743xx.h`、HAL `stm32h7xx_hal_flash.{c,h}` 事实，自己写不抄）：读 OPTSR_CUR；`RDP != 0xAA` 或开了安全位或上次改动报过错就**拒写**；把 OPTSR_CUR 原样拷进 OPTSR_PRG、只把 BOR_LEV 两位改成 11（别的位一位不动）；`OPTKEYR` 写 `0x08192A3B`、`0x4C5D6E7F` 解锁→写 OPTSR_PRG→OPTCR 置 OPTSTART→轮询 OPTSR_CUR 的 OPT_BUSY（超时报错）→查 OPTCHANGEERR→重新上锁→读回 OPTSR_CUR 校验 BOR_LEV==3 且其余位和改前完全一致。**不擦 flash、不复位、不停核**（HAL 就是在运行态下这么做的，不需要停核）。H7 上设 OPTSTART 只是把改动生效、不触发系统复位（HAL 的 `OB_Launch` 不复位，和 STM32F4 / STM32F7 不同），新档位在 OPT_BUSY 清零后立即生效、读 OPTSR_CUR 就能确认，所以本代码不发复位；用户接受万一被断电上电一次的重启。纯逻辑（算新 PRG 字、校验、时序）在假寄存器文件上单元测试，含拒写用例（RDP≠0xAA、安全位、OPT_BUSY 超时、OPTCHANGEERR）。失败时连接区 ST-Link 行短词「BOR 没设上」、原因进「?」（决策 213/216）。`stlinkusb.ReadBOR`（只读）/ `EnsureBOR`（读+必要时写）；测试实例照旧拒真写，假探针源加 `bor=`/`borfail=` 以便 T4-02 看到自动设置和失败短词 |
 | 测试假探针 | 只在测试实例（决策 214）里认 `PORTTOOL_FAKE_STLINK` 这个环境变量当假探针源（`sn=..,uid=..,volts=..,class=..,bor=..,borfail=..` 分号隔多个），好让 T4-02 在没有真硬件时走这套流程；测试实例照旧拒一切真 ST-Link 写操作，只验「给没给烧录提示」「拒做的话」和「BOR 自动设 / 没设上」 |
 
 对应接口：`POST /api/stlink/select {n:1, sn}` **当场登记并立刻返回**（登记 + 上次列表里的板状态：上没上电、UID），慢的那部分（自动设 BOR + 读芯片检测 + 烧录提示 / 切换控制口 + 闪灯）是一个**后台检测事件**（决策 219「检测即事件」）；页面每秒轮询看到列（选中的 ST-Link 立刻显示）、第二步（「正在读芯片上的固件…」→ 结果）、第三步（找 RS232 → 口）的推进。闪灯排在检测之后（闪灯会占住探针 8 秒，不能抢在读芯片前头）。排队里的烧录仍是 `POST /api/line/act {act:"flash"}`，带看门拦截。连接区 `GET /api/conn` 的 `stlink.guard` 给页面 `{mismatch, st_uid, ctl_uid}`，`stlink.bor` 给 `{failed, word, why}`（只在设不上时 `failed=true`）。自动 BOR 的实现在 `src/ptpanel/stbor.go`，每块板按 UID 只做一次；手选 ST-Link 会对先前失败的板重试一次（每秒轮询那条不重试，免得反复敲一块坏板）。
@@ -3563,7 +3563,7 @@ bootloader 仓每个版本建 GitHub release，附 `OpenPLC_BootLoader-<版本>.
 | ② 发报文 | 第一行：谁发（板子 / 电脑；电脑没接时灰掉）、组地址、值的类型（开关 / 0–63 / 温度 °C）、值；第二行：发送模式（发一次 / 连续发：间隔 ms、共几秒）、板子的源地址、「发送」（连续发时变成「停止连发」，不另设「停止发包」）；下面一句话写出要发什么，原始字节灰色跟后面 |
 | 窗口 | 大小固定、右下角可拖着调，表里条数多少不改窗口大小（用户 2026-12-09） |
 | ③ 板子在总线上看到的 | 一张表、上面一排筛选，各带数量：**完整报文**（默认，校验过的；可「同一来源、同一地址合成一行」，显示最新值、次数、其中重发几次；噪声碰巧凑对校验的标出来）、**我发的**（两边发出的每一条和结论一句话）、**坏帧**（只留最近 40 条，其余只计数）、**确认**（ACK / NAK / BUSY）、**全部**；另可按源地址、组地址开头筛，暂停、清空 |
-| 值怎么显示 | 开关量（6 位值 0/1）写「开 / 关」；两字节数据按 DPT 9（温度等两字节浮点）写成「0C A1 → 23.7」；其他照十六进制 |
+| 值怎么显示 | 开关量（6 位值 0/1）写「开 / 关」；两字节数据按 DPT 9（温度等两字节浮点）写成「0x0C 0xA1 → 23.7」；其他照十六进制 |
 | 温度值 | 电脑发：经 KNX USB 接口发两字节 DPT 9；板子发：固件 `pt.set knx tx=<ga>:x<十六进制数据>`（1–6 字节数据，B.12），工装固件升版 |
 | 「收发整帧」 | `knx.frames` 这一项删掉；它做的「连续发 60 秒看会不会卡死」由 ② 的连续发做。KNX 卡片只剩 `knx.bus`、`knx.loop`、`knx.live`、`knx.recover` |
 
@@ -3959,14 +3959,14 @@ bootloader 仓每个版本建 GitHub release，附 `OpenPLC_BootLoader-<版本>.
 |---|---|
 | 结果 | 下载约 11.0、上传约 10.1、双向同时回送每个方向约 10.2 MB/s，工装其余 12 个会话同时开着也一样（2026-12-13 板子 …3938 实测） |
 | TCP 窗口和发送缓冲 | 44 个包（64240 字节，不开窗口缩放时的最大值）。它们不占固定内存：发送缓冲用的是早就划好的 128 KB lwIP 堆。`TCP_SND_QUEUELEN` 88、`MEMP_NUM_TCP_SEG` 104，按 lwIP 要求的下限取 |
-| 网口 DMA | 收包描述符 32 个、收包缓冲 48 个、发送描述符 16 个。逐档实测（8 / 12 / 16 / 24 / 32）：单独跑 8 个就满速，但别的会话同时开、主循环偶尔一圈 2 ms（KNX 位操作发送）时，8 和 12 个下载塌到 1 MB/s 以下；32 个能扛约 4 ms。只多占 D2，bootloader 和工装都不拿 D2 做别的，app 运行时这块也归 app |
-| lwIP 自己的 `PBUF_POOL` | 设 0。收包走网口驱动自己的缓冲池，`PBUF_POOL` 只有 PPP、SLIP、6LoWPAN 用，没编进来；原来白占约 25 KB D1。设在 `lwipopts.h` 的 USER CODE 1 里，`.ioc` 留 16：CubeMX 界面自己重算 lwIP 的「`TCP_WND` ≤ 池大小 ×（缓冲大小 − 包头）」检查，不认 lwIP 对空池的例外，填 0 不让过、错误挂在 `TCP_MSS` 上（2026-12-13 用户在 CubeMX 里看到） |
+| 网口 DMA | 收包描述符 32 个、收包缓冲 48 个、发送描述符 16 个。逐档实测（8 / 12 / 16 / 24 / 32）：单独跑 8 个就满速，但别的会话同时开、主循环偶尔一圈 2 ms（KNX 位操作发送）时，8 和 12 个下载塌到 1 MB/s 以下；32 个能扛约 4 ms。只多占 AHB SRAM（SRAM1–3），bootloader 和工装都不拿这块做别的，app 运行时这块也归 app |
+| lwIP 自己的 `PBUF_POOL` | 设 0。收包走网口驱动自己的缓冲池，`PBUF_POOL` 只有 PPP、SLIP、6LoWPAN 用，没编进来；原来白占约 25 KB AXI SRAM。设在 `lwipopts.h` 的 USER CODE 1 里，`.ioc` 留 16：CubeMX 界面自己重算 lwIP 的「`TCP_WND` ≤ 池大小 ×（缓冲大小 − 包头）」检查，不认 lwIP 对空池的例外，填 0 不让过、错误挂在 `TCP_MSS` 上（2026-12-13 用户在 CubeMX 里看到） |
 | 乱序队列上限 | 每条连接最多 8 个乱序包（`TCP_OOSEQ_MAX_PBUFS`）。不设时，丢一个包后排队的乱序包能占光收包缓冲，驱动不再收包，缺的那个包永远进不来，下载一直停在 0.01 MB/s |
 | 发送不等 DMA | 每个包交给 DMA 就返回，不再原地等它发完（上传 7.9 → 10.1 MB/s）。CubeMX 生成的发送函数不动，在 USER CODE 里换掉 `linkoutput`（`$BOOT/IAPServer/eth_tx_nowait.c`）；bootloader 和工装都用 |
 | 主循环 | 工装：RS232 打印排队、中断发送（原来一帧阻塞 10 ms 以上）；RS485 改由 USART 硬件控制收发方向（PD4 = USART2_DE），收发都走中断，去掉 20 ms 的等回复空转；网口在各会话之前再处理一次。网口帧带 `loop_hz` 和 `eth_wait_max_us`（最长多久没处理网口；处理网口本身花的时间不算，满速回送时一次就要几毫秒，那段时间正在取包），面板显示；T4-11 判它 ≤ 4000 µs |
 | 不做 | D-cache：上传只多 0.4 MB/s，第一次下载时收包卡死过；RTOS：bootloader 和工装不上，问题出在阻塞的代码，不在调度（板卡包另议） |
 | 上位机 | PortTool 测回送时最多让 60 KB 在路上（原来 16 KB，加上 Windows 上 1 ms 的 sleep 实际要 1～16 ms，回送被卡在约 1.7 MB/s）；上下行速率从计数开始走的那一帧算起，不把等 DHCP、等连接的时间算进去 |
-| 代价 | bootloader 的 bin 多 456 字节（扇区 0 还剩 24 KB），D1 少 23 KB、D2 多 57 KB |
+| 代价 | bootloader 的 bin 多 456 字节（扇区 0 还剩 24 KB），AXI SRAM 少 23 KB、AHB SRAM 多 57 KB |
 
 **什么情况下重开**：工装或 bootloader 里出现主循环一圈超过 4 ms 的代码（如 KNX 整帧发送）且要和网口同时满速；或板卡包的用户程序有了自己的网络接口，app 侧要定 lwIP 配置。
 

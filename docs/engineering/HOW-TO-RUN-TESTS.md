@@ -269,7 +269,7 @@ python tests/check_core_sync.py          # 在 $CORE_REPO 下
 python tools/check_status_sync.py        # 在 $PROD 下；加 --list 只打印解析结果
 ```
 
-需求表（`$PROD/docs/modules/` 下的模块文档和 `docs/engineering/README.md`）引用的用例，和用例表（同几份模块文档、`ACCEPTANCE-CHECKLIST.md`、本文件）定义的用例必须对得上。抓四类漏洞：需求拿某条用例当证据、但没有用例表定义它；用例表定义了某条用例、但没有需求在引用它；某条用例引用的需求号没有需求表定义；`$TOOL`、`$TEST` 两个 `selfcheck.py` 的 `CATALOG` 里有一步没有文档定义。退出码：0 一致，1 有漂移，2 缺文件。
+需求表（`$PROD/docs/modules/` 下的模块文档和 `docs/engineering/README.md`）引用的用例，和用例表（同几份模块文档、`ACCEPTANCE-CHECKLIST.md`、本文件）定义的用例必须对得上。抓五类漏洞：需求拿某条用例当证据、但没有用例表定义它；用例表定义了某条用例、但没有需求在引用它；某条用例引用的需求号没有需求表定义；`$TOOL`、`$TEST` 两个 `selfcheck.py` 的 `CATALOG` 里有一步没有文档定义；模块测试表里「条件」写主机侧、状态 ✅ 的用例，没有任何例行入口在跑（`$TEST`、`$TOOL`、`$CORE_REPO` 的 selfcheck，`$PORTTOOL` 的 `TestCase/test.sh`，`$BOOT` 的 ctest，或它们调用的脚本；确实在别处跑的写进 `ROUTINE_ELSEWHERE` 并写明原因。T4-05 曾在只有手动菜单会跑它的情况下红了两天、表上仍是 ✅，2026-12-15）。它仍看不出状态过期：只保证标 ✅ 的主机侧用例至少有例行入口在跑。退出码：0 一致，1 有漂移，2 缺文件。
 
 ### P8 · 一个事实只能写在一个文件里
 

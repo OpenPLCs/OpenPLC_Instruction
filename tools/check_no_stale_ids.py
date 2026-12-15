@@ -47,6 +47,8 @@ ALLOW = {
     "PROD-CONFIG-ITEMS.md", "PRODUCTION-FRAMEWORK.md",
     # "any C11 compiler" -- the language standard, not requirement C11.
     "HOST-C-TESTS.md",
+    # D1 / D2 / D3 are the STM32H7's RAM domains, where the linker script puts each section.
+    "BOOTLOADER-PROJECT-LAYOUT.md",
     # G1/G2/G3 here are owner-record generations, not the staging case.
     "M2-ownership.md",
     # This file quotes the ambiguous tokens in its own ALLOW comments.

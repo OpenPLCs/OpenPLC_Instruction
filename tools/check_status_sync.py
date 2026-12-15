@@ -16,9 +16,15 @@ What it catches:
 The third one is new. Before the restructure the case tables had no column
 pointing back at the requirement, so a test could claim to cover anything.
 
+  * a host-side case marked ✅ that no routine entry runs (a selfcheck, the
+    PortTool test menu, the bootloader's ctest, or a script one of them
+    calls): T4-05 was red for two days (2026-12-13..15) while the table said
+    ✅, because only a hand-typed menu item ran it.
+
 What it does NOT catch: a status that is simply out of date -- "T3-01 failed
 yesterday but R3-01 still says ✅". That needs the run result to reach the
-table by itself, and today a person types it in.
+table by itself, and today a person types it in. The last check only makes
+sure such a case is at least run by something people run.
 
     python tools/check_status_sync.py           report and exit 1 on any drift
     python tools/check_status_sync.py --list    just print what it parsed
@@ -62,6 +68,22 @@ NOT_A_STATUS_ROW.update(
     {"CHK-A%d" % i: "a step of the post-change self-check grid" for i in range(1, 8)})
 NOT_A_STATUS_ROW.update(
     {"CHK-B%d" % i: "a step of the release grid" for i in range(1, 10)})
+
+# Host-side ✅ cases deliberately run outside every routine entry, with why.
+ROUTINE_ELSEWHERE = {
+    "T3-23": "$ETSPROD's own unittest (python -m unittest discover tests); no selfcheck covers that repo yet",
+}
+
+# The entries people run as a matter of course (repo key, file). A case counts
+# as routinely run when its id, or a range holding it, is in one of these files
+# or in a script one of them names.
+ROUTINE_ENTRIES = (
+    ("TEST_REPO", "tools/selfcheck.py"),
+    ("TOOL_REPO", "tests/selfcheck.py"),
+    ("CORE_REPO", "tests/selfcheck.py"),
+    ("PORTTOOL_REPO", "TestCase/test.sh"),
+    ("BOOT_REPO", "tests/CMakeLists.txt"),
+)
 
 # Requirement ids a case may cover without STATUS.md having a row of that name.
 NOT_A_REQUIREMENT = {"-", "F", "F 组"}
@@ -130,6 +152,55 @@ def expand_catalog_label(label):
         if 0 < hi - lo < 20:
             return ["%s-%02d" % (m.group(1), n) for n in range(lo, hi + 1)]
     return [label]
+
+
+ID_OR_RANGE_RE = re.compile(r"(T\d-\d\d[a-z]?)(?:\s*`?\s*[-–]\s*`?(T\d-\d\d[a-z]?))?")
+
+
+def ids_named(text):
+    """Case ids a source names, ranges expanded: T1-18a-T1-18g, T2-22–T2-23."""
+    out = set()
+    for m in ID_OR_RANGE_RE.finditer(text):
+        if m.group(2):
+            out.update(expand_catalog_label("%s-%s" % (m.group(1), m.group(2))))
+        out.add(m.group(1))
+    return out
+
+
+def routine_ids():
+    """Case ids the routine entries run, following one level into the scripts
+    they name (selfcheck runs host/fakeboard/run_cases.py, which runs T2-28)."""
+    out = set()
+    for key, rel in ROUTINE_ENTRIES:
+        root = Path(getattr(cfg, key, "") or "")
+        path = root / rel
+        if not getattr(cfg, key, "") or not path.is_file():
+            Warn("  SKIP routine entry %s/%s: not cloned beside OpenPLC_Instruction" % (key, rel))
+            continue
+        src = path.read_text(encoding="utf-8", errors="replace")
+        out |= ids_named(src)
+        for name in set(re.findall(r'"([\w.-]+\.(?:py|sh))"', src)):
+            for hit in root.rglob(name):
+                if any(part in ("Output", "build", ".git") for part in hit.parts):
+                    continue
+                out |= ids_named(hit.read_text(encoding="utf-8", errors="replace"))
+    return out
+
+
+def host_ok_cases(paths):
+    """Host-side cases marked ✅ in the module test tables: column 6 (条件)
+    names the host, column 7 (状态) starts with ✅."""
+    found = {}
+    for path in paths:
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if not line.startswith("|"):
+                continue
+            cols = [c.strip() for c in line.strip().strip("|").split("|")]
+            cid = cols[0].strip("*` ")
+            if len(cols) >= 7 and re.match(r"^T[1-4]-\d\d[a-z]?$", cid) \
+                    and "主机" in cols[5] and cols[6].startswith("✅"):
+                found[cid] = "%s:%d" % (path.name, lineno)
+    return found
 
 
 def ids_in(cell):
@@ -381,6 +452,21 @@ def main():
         problems += len(undocumented)
     else:
         Ok("  every CATALOG step has a documented criterion")
+
+    Section("every host-side ✅ case is run by a routine entry")
+    routine = routine_ids()
+    if routine:
+        loose = sorted(set(host_ok_cases(mods)) - routine - set(ROUTINE_ELSEWHERE))
+        for cid in sorted(ROUTINE_ELSEWHERE):
+            print("  %-8s expected: %s" % (cid, ROUTINE_ELSEWHERE[cid]))
+        if loose:
+            where = host_ok_cases(mods)
+            for cid in loose:
+                Fail("  %-8s %s says ✅ on the host, but no routine entry runs it" % (cid, where[cid]))
+            Fail("     add it to a selfcheck / test menu / ctest, or give it a reason in ROUTINE_ELSEWHERE")
+            problems += len(loose)
+        else:
+            Ok("  every one is run by a selfcheck, the PortTool test menu or ctest")
 
     Section("result")
     print("  %d requirement(s), %d case(s) claimed, %d case(s) defined"

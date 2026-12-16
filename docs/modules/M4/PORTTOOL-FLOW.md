@@ -187,6 +187,9 @@ pt.caps
 
 pt.id
   OK uid=00340041XXXXXXXXXXXXXXXX porttool=0.18.9 rx_errors=0 rx_dropped=0
+  OK uid=… porttool=0.19.3 rx_errors=0 rx_dropped=0 knx_tx=idle_high
+                            <- 只有为 KNX 发送电路试验版编的工装（KNX_TX_IDLE_HIGH=1）多这一项；
+                               原电路的工装不带它（HARDWARE-FACTS「KNX 接口」）
 
 pt.cal
   OK cal=4F43414C01000400…    <- 56 字节按 flash 里的顺序，每字节两位大写十六进制，共 112 位

@@ -392,18 +392,19 @@ CAN 两根信号跨板走 Upper Deck **J8 pin2（CAN_TXD_PB9）/ pin3（CAN_RXD_
 
 | 信号 | MCU 引脚 | 复用 | 说明 |
 |---|---|---|---|
-| `KNX_TX` | **PB14** | TIM12_CH1 / AF2 | 高 = 有源脉冲，低 = 空闲 |
+| `KNX_TX` | **PB14** | TIM12_CH1 / AF2 | 高 = 有源脉冲，低 = 空闲。⚠️ 试验中的 TX 电路（U12 后多一级反相）正好反过来：低 = 有源脉冲，高 = 空闲，见下「TX 电路改版（试验中）」 |
 | `KNX_RX` | **PA10** | TIM1_CH3 / AF1 | ⚠️ **低 = 有源脉冲，高 = 空闲**（低有效，2026-09-09 实测，见下）。⚠️ 2026-12-15 板子 …0029 接带电总线：空闲时这根线上有约 30 kHz 的持续干扰，总线上的报文（电脑经 IP 网关每 5 s 收到的温度传感器）板子一条也解不出；…002F 在 2026-12-10 也有同样的噪声。来源未查明（TODO-fixture #26） |
 | `KNX_OK` | **PD7** | GPIO | STKNX pin 21，总线电源正常。⚠️ **这块板子上恒为 LOW，不跟总线走**，见下 |
 | `KNX_VCC_OK` | **PH12** | GPIO | STKNX pin 19，VCCCORE 正常 |
 | `KNX_Prog_LED` | **PG11** | GPIO | ⚠️ **这根线上没有 LED**：只经板间连接器到 Upper Deck J8-10，不接任何器件（Bridge 原理图 p5；`Production/UpperDeck/netlist.ipc` 的 `/KNX_PROG_LED`）。板上心跳灯是 LED3 `HBEAT`，经 R63 330R 接 **PE2** |
 | `KNX_Prog_KEY` | **PG9** | — | ⚠️ **和 BOOT0 同一条网**，KNX 代码从不驱动它 |
 
-**TP1 位时序**（STKNX datasheet DocID031327 Rev 1 §5.1 p17）：位周期 **104 µs**（9600 bit/s）；逻辑 1 / 空闲 = `KNX_TX` 全程低；逻辑 0 = `KNX_TX` 高 35 µs 再低 69 µs。
+**TP1 位时序**（STKNX datasheet DocID031327 Rev 1 §5.1 p17）：位周期 **104 µs**（9600 bit/s）；逻辑 1 / 空闲 = `KNX_TX` 全程低；逻辑 0 = `KNX_TX` 高 35 µs 再低 69 µs。（这是 STKNX pin 24 上的电平；原电路 PB14 和它同相，试验版电路 PB14 和它反相。）
 
 **收发链极性：TX 不反相，RX 反相。**
 
 - **TX**：`+3V3 → U12 LED 阳极；阴极 → R88 332R → PB14`。PB14 低点亮 LED；U12（TLP2362）反相开集，LED 亮则输出低；R94 10k 上拉到 VCCCORE。**净结果 PB14 高 → STKNX pin 24 高 → 有源脉冲。**
+- **TX 电路改版（试验中，用户 2026-12-16）**：U12 之后**再加一级反相**，所以 **PB14 高 → STKNX pin 24 低 → 空闲；有源脉冲是 PB14 低 35 µs**。这是一个还没定稿的硬件改版，现有板子仍是上面的原电路。只有工装固件能按它编：编译开关 **`KNX_TX_IDLE_HIGH`**（`$BOOT/IAPServer/knx_tx_level.h`，默认 0 = 原电路；为 1 时开机安全输出、故障停机、工装 KNX 位引擎都把 PB14 停在高，TIM12_CH1 用低有效极性 `CC1P`）。按它编的工装在 `pt.id` 末尾多报 `knx_tx=idle_high`，原电路的不报。⚠️ 按原电路编的固件（bootloader、app、默认工装）烧在改版板上，空闲时 PB14 低 = pin 24 持续有源；反过来也一样 —— **电路和固件必须配对**。bootloader 本体、板卡包的 KNX 栈（`$CORE_REPO/libraries/OpenPLC_KNX/src/stknx_phy.cpp`）和 core 的 `fault_stop.c` 副本都还是原电路，等电路定稿再跟上
 - **RX**：`VCCCORE → R89 332R → U13 LED 阳极；阴极 → STKNX pin 23`。pin 23 低点亮 LED，U13 开集输出把 PA10 拉低。`/KNX_RX` 是**低有效**：pin 23 空闲为高 → LED 灭 → PA10 被 MCU 内部上拉拉高；有源脉冲时 pin 23 低 → LED 亮 → PA10 低。**所以 PA10 空闲为高、有脉冲为低。**
 
 ⚠️ **收进来的位要取反，发出去的不用**（用户 2026-09-09 确认，代码里就是这样）。取反在 `knx_slot_level()`（`TestCase/KNX/knx_test.c`）：`slots` 位为 1 返回 0。加上上面 RX 那一路的反相，一共反了两次，所以字符解码是对的、环回能通 —— 但**引脚层的极性理解曾经是反的**（TODO #26 已改正），后果：
@@ -417,7 +418,7 @@ CAN 两根信号跨板走 Upper Deck **J8 pin2（CAN_TXD_PB9）/ pin3（CAN_RXD_
 
 结论：位/字符层的极性理解是反的，但 `knx_slot_level()` 又取反一次，两次抵消，**字节层和报文层都是正的**。`crc_raw` 对 `crc_inv` 就是这件事的运行时判据 —— 哪天硬件改了，数字自己会换边，不用改代码。
 
-⚠️ **PB14 绝不能悬空。** 没有 LED 电流时 U12 输出释放，R94 把 STKNX pin 24 拉高，收发器会持续从总线抽流。STKNX 自己在 pin 24 上只有 6 µA 下拉，拉不过 10k。**空闲时 PB14 必须驱动为低。**
+⚠️ **PB14 绝不能悬空。** 没有 LED 电流时 U12 输出释放，R94 把 STKNX pin 24 拉高，收发器会持续从总线抽流。STKNX 自己在 pin 24 上只有 6 µA 下拉，拉不过 10k。**空闲时 PB14 必须驱动为低。**（原电路。试验版电路多的那级反相把这件事倒过来：U12 释放时 pin 24 是**低**，即空闲 —— MCU 没上电、复位中或 PB14 悬空时总线都是安静的；空闲时 PB14 驱动为高。）
 
 ⚠️ **`/KNX_RX` 板上没有上拉**，不同于另外三个光耦（R92/R93/R94）。高电平只能来自 **MCU 内部上拉**，所以 PA10 一律配 `GPIO_PULLUP`。
 

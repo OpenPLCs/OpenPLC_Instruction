@@ -35,7 +35,7 @@ flowchart LR
 
 | # | 阶段 | 要做到什么 | 谁证明 | 状态 |
 |---|---|---|---|---|
-| **R4-01** | — | 硬件工程师能烧一个固件、双击一个 exe，就逐路测板上每个端口 | `T4-01` `T4-02` `T4-04` `T4-05` `T4-06` `T4-07` `T4-08` `T4-09` `T4-10` `T4-11` | 🟡 还差 DO 高侧 PWM 上限（等示波器）、干净电脑插 USB-RS232 |
+| **R4-01** | — | 硬件工程师能烧一个固件、双击一个 exe，就逐路测板上每个端口 | `T4-01` `T4-02` `T4-04` `T4-05` `T4-06` `T4-07` `T4-08` `T4-09` `T4-10` `T4-11` `T4-12` | 🟡 还差 DO 高侧 PWM 上限（等示波器）、干净电脑插 USB-RS232 |
 | **R4-02** | — | 工装（`PortTool`）在 Windows、Linux、macOS 上都能运行，三个平台的可执行文件一条命令一次生成（用户 2026-09-30 定） | `T4-03`（Linux）；macOS 还没有用例 | ❌ |
 | **R4-03** | — | 串口列表每个口显示它是什么芯片 / 设备；对端串口由用户选、记在本机，方案文件不写口名（[DECISIONS.md](../tables/DECISIONS.md) 第 73 条） | `T4-03`（单元测试 `$PORTTOOL/src/serialx/sysfs_test.go`、`$PORTTOOL/TestCase/host/porttool_plan/plan_test.go` 的 `TestSerialPeer*`) | ✅ |
 | **R4-04** | — | 每个端口判过不过的数只写在端口指标表一处，方案、卡片参数的默认值、测试程序都引用它，表和说明 [PORT-SPECS.md](../tables/PORT-SPECS.md) 对得上（[DECISIONS.md](../tables/DECISIONS.md) 第 255 条） | `P21`（单元测试 `$PORTTOOL/src/ptspec/ptspec_test.go`） | ✅ |
@@ -64,6 +64,7 @@ CAN / KNX / SD 的硬件层已改成调一次就返回的函数（[决策 87](..
 | `T4-09` | `R4-01` | **真板老化**：板子自己老化，断电接着算，插回走 ③（C.3.9、C.3.10，[决策 192](../tables/DECISIONS.md)） | 同 T4-08 的独立 PortTool 跑到 ②；先用「摘除板子」走「重新老化」「接着跑」；人拔 RS232、断电上电后经 ST-Link 读老化变量和 LED3：在跑、亮 1 s 灭 1 s；跑过 10 分钟再断电，已跑时间不少于 10 分钟；跑着插回 RS232，方块到「老化没跑满」再按「接着跑」；跑满 1 小时 0 次失败、LED3 常亮；插回后 ③ 合格；最后重跑 ① ② 再按「取消老化」，板上没有任务 | `$PORTTOOL` 里 `go run ./TestCase/board/aging --port COMx`，见 [HOW-TO-RUN-PORTTOOL-TESTS.md](../engineering/HOW-TO-RUN-PORTTOOL-TESTS.md)「T4-09」 | 真板子，约 1.5 小时、人动手 5 次；LED3 只读到脚的输出电平，灯亮不亮仍由人看；`--only fail` 只验闪码 1；测不到写进度时断电 || ✅ |
 | `T4-10` | `R4-01` | **真的工装镜像在 Renode 里，PortTool 跑出货方案** | 烧进板子的那份 `Output/fixture/OpenPLC_BootLoader.bin` 装进 Renode，起被测板和标准机两块（标准机 DO→被测板 DI、被测板 DO 经继电器→标准机 DI、CAN↔CAN），命令口经 TCP；`porttool run --port tcp:… --ref tcp:…` 跑 `station6-poweron.json` 里 Renode 跑得了的 39 步（身份、复位原因、SDRAM 三步、SD 四步、网口链路、RTC、指示灯、DO 两步、继电器、温度、AI、AO、RS232 回环、RS485 引脚、标准机逐路给 DI 的八对、标准机 CAN 回送一对、收尾），判据是方案自己的，全过才过；被测板 DO 经继电器到标准机 DI 的链由 `host/renode/gpio_and_gate.cs`（DO 与继电器的 AND）模出，面板的 `dout.load`、`relay.cycle` 对标准机在两块板上都过，`fixture.py` 还直接驱两块板验一遍这条链；镜像版本和源码不一致不跑 | `$TEST` 里 `python host/renode/fixture.py`（也在 `tools/selfcheck.py` 里），要 Renode、`$PORTTOOL` 已编好的镜像和 PortTool；见 [HOW-TO-RUN-PORTTOOL-TESTS.md](../engineering/HOW-TO-RUN-PORTTOOL-TESTS.md)「Renode 里的工装固件」 | 主机侧，约 3 分钟。读数来自 Renode 的外设模型和脚本设的输入，测不到端子电压、真的继电器触点（抖动和时序）、真卡真线、USB、网口收发、KNX、AO / AI 和标准机对接、任何要电脑转换器的项；Renode 过不等于真板子过 | ✅ |
 | `T4-11` | `R4-01` | **真板网口满速，其他会话同时开着也不掉** | 板上工装固件 ≥ 0.19.0，网线接到有 DHCP 的网络；先单独测、再开着另外 12 个不要对端的会话测，每遍下载、上传、回送各一次：三个速率都 ≥ 9 MB/s，回送丢 0、错 0，帧里「最长多久没处理网口」`eth_wait_max_us` ≤ 4000 µs（[决策 254](../tables/DECISIONS.md)） | `$PORTTOOL` 里 `go run ./TestCase/board/ethload --port COMx`；见 [HOW-TO-RUN-PORTTOOL-TESTS.md](../engineering/HOW-TO-RUN-PORTTOOL-TESTS.md)「真板网口满速」 | 真板，约 1.5 分钟。测不到对端端口收发对不对（只看它们占不占主循环）、KNX 整帧发送、直连网线和别的交换机 | ✅ 2026-12-13 |
+| `T4-12` | `R4-01` | 工装 **KNX 发送位引擎和收帧层**（`$BOOT/TestCase/KNX/knx_test.c`） | 真的 `knx_test.c` 对 1 µs 一步的 TIM12 PWM / TIM1 捕获模型：一帧报文发出去只有它的逻辑 0 脉冲，个个 35 µs、从位边界起，中断晚到 40 µs 也一样（CCR1 预装载，中断只排下一个位周期）；长度对不上的坏帧在总线静下来处结束，后面的 ACK 和下一帧各自完整出来；正常帧、ACK、背靠背的帧照常；自己发的报文经干净的回环收回来校验通过 | `$BOOT/tests`：`ctest --preset local -R T4-12` | 主机侧；测不到 STKNX 和光耦的真实波形（板子听自己发送时收线上实际是什么样），那由上板 `knx.edges` 和 KNX 高级窗口看 | ✅ |
 
 **共 6 条。**
 

@@ -113,7 +113,7 @@ flowchart TB
 | `rtc.read` | `init` `clk` `date` `time` | 自己按需 `MX_RTC_Init()`。**只读不写** —— 备份域 `DR3` 里住着 bootloader 的 VBAT 见证值。读取走统一的 `PortRtc_ReadConsistent()`（`TestCase/common/port_rtc.h`）：先读一次 `RTC_DR` 解开谁留下的影子锁，再等影子重新同步（RSF），然后先时间后日期（TODO #122）。影子寄存器为什么会卡：读 `RTC_TR` / `RTC_SSR` 会把影子锁到有人读 `RTC_DR` 为止，锁住期间影子停更，只读 TR / SSR 不读 DR 的读者（包括盯着 `RTC_TR` 的 SWD 探针）会把时间冻住，软件复位才解。不用 BYPSHAD：它在备份域里，第 6 步恢复出厂后还会留到客户的 app 里 |
 | `led.blink` | `pin` `pulses` `half_ms` `observed=unknown` | PE2 闪六次。**没有回读，`observed` 永远是 unknown**，看没看见是人的判断 |
 | `knx.edges` | `busy` `bus` `shots` `moved` `edges` `dropped` `first_us` `width_us` | 发 `shots` 个单脉冲（默认 3），逐个记 KNX_RX 的每个边沿；每个脉冲的边沿序列（`H@+3us L@+38us` 这种，相对 TX 起点）打成散文行，`OK` 行给汇总：`moved` 有反应的脉冲数，`first_us` / `width_us` 第一个边沿的平均时刻和前两个边沿的平均间隔。KNX 会话在跑时不跑、回 `busy=1`；总线没电回 `bus=dead`、不发。逐边沿时序（[决策 87](../../tables/DECISIONS.md)） |
-| `knx.hist` | `busy` `bus` `tx` `rx` `miss` `w_min` `w_avg` `w_max` `d_min` `d_avg` `d_max` `w_hist` `d_hist` | 发 `bursts` 串、每串 200 个脉冲（默认 3 串，串间 1 s），报收发计数、KNX_RX 脉宽和 TX→RX 延迟的最小 / 平均 / 最大（µs）和两张 8 格直方图（逗号分隔的计数，格界在 `$BOOT/TestCase/KNX/knx_test.c` 的 `KNX_W_EDGES` / `KNX_D_EDGES`）。脉宽 / 延迟直方图（决策 87） |
+| `knx.hist` | `busy` `bus` `tx` `rx` `miss` `w_min` `w_avg` `w_max` `d_min` `d_avg` `d_max` `w_hist` `d_hist` | 发 `bursts` 串、每串 200 个脉冲（默认 3 串，串间 1 s），报收发计数、KNX_RX 脉宽和 TX→RX 延迟的最小 / 平均 / 最大（µs；延迟只算板子自己发的脉冲之后的第一个下降沿，脉宽遇到丢了边沿（捕获溢出）的那个脉冲不算，工装 0.19.2 起）和两张 8 格直方图（逗号分隔的计数，格界在 `$BOOT/TestCase/KNX/knx_test.c` 的 `KNX_W_EDGES` / `KNX_D_EDGES`）。脉宽 / 延迟直方图（决策 87） |
 | `knx.pullup` | `busy` `bus` `pu_tx` `pu_rx` `pu_miss` `pu_w_avg` `np_tx` `np_rx` `np_miss` `np_w_avg` | PA10 内部上拉开 / 关各发一串 200 个脉冲，`pu_` 是开、`np_` 是关；跑完上拉留在开。板上 /KNX_RX 没有上拉电阻（[HARDWARE-FACTS.md](../../hardware/HARDWARE-FACTS.md)「KNX 接口」）。上拉开关对比（决策 87） |
 | `match` | `busy` `ms` `baud` `bps` `rs485` `rs485_ok` `rs485_bytes` `rs485_junk` `can` `can_ok` `can_frames` `can_junk` `can_lec` | 连接区认转换器用（[决策 146](../../tables/DECISIONS.md)，C.3.6「转换器自动识别」）：RS485 端子（`baud=`，默认 115200，只收）和 CAN 端子（`bps=`，默认 500000，正常模式，会应答）同时听 `ms=` 毫秒（默认 3000，200–10000），`rs485=` / `can=` 列出收到的暗号号码（逗号分隔、去重、最多 8 个，一个没有写 `-`）。暗号是 ASCII `OPLC-<n>`（n 1–5 位数字）：RS485 上一行一个，CAN 上一帧的数据就是它（任意标准 ID）。不是暗号的行 / 帧计进 `_junk`；`can_lec` 是听完时的 PSR.LEC 原值（同 `can` 帧的 `lec`）；`_ok=0` 是 USART2 / FDCAN 没起来。开听前先打一行散文 `MATCH_TEST: listening …`。RS485 或 CAN 会话在跑时不听、只回 `busy=1`。caps 里单独一行 `port=match` |
 
@@ -1693,7 +1693,7 @@ AI、AO、DO 的会话开时写明全部通道（`ch=1,2` / `ch=1,…,8`）：�
 | 语言选择存在 exe 旁边的 `porttool_settings.json`（`{"lang": "zh"}`，取 `zh` / `en` / `de`），读不到按中文；换语言 = 刷新页面，会丢结果时先问 | 面板端口每次随机，浏览器存不住；只在页面里的结果刷新就没了 |
 | 每条译文记着它译的那一版中文的哈希；`de_reviewed` 为 false 时菜单里的 Deutsch 标「（未审）」（决策 82，2026-10-13） | 中文改了而译文没跟，自检报错；审前也上线，审稿人还没定 |
 | 数量比较三种语言一律写符号：`≥`、`≤`、`>`、`<`、`==`、`!=`（如「{f} ≥ {min}{unit}」「开合次数 == 设定次数」「≤ 64 个字符」），不写「不小于」「要等于」「最多」「at least」「höchstens」这类词；不是数量的「至少勾一项」照写文字 | 判据一眼看清边界含不含等号（用户 2026-11-29） |
-| 自检 `strings` 一步：键三种语言都有、不空，哈希对得上，页面和 Go 里没有词典以外的中文（明确不译的列在 `strings.json` 的 `not_translated`） | — |
+| 自检 `strings` 一步：键三种语言都有、不空，哈希对得上，页面和 Go 里没有词典以外的中文（明确不译的列在 `strings.json` 的 `not_translated`），同一个键不写两遍 | JSON 读的时候同名键只留最后一份、不报错，下面留着的旧版本会盖掉正在改的那条 |
 | 日志窗里的采样帧（如 `!temp … ch1=745/245`）原文照留，下面跟一行译文：字段名用卡片上的叫法，斜杠拼起来的数拆开带单位（温度是「毫伏/0.1 ℃」，AI 是「原始码/引脚毫伏」，AO 是「要求的 DAC 毫伏/实际的 DAC 毫伏/预计微安」），DI 的位图写出哪几路是高，认不出的字段原样写。过滤栏「帧的译文」默认勾上，导出的日志也带（英文） | 用户 2026-11-19：「要把这种结构标识清楚，不然根本不知道什么意思」。原文给查协议的人，译文给硬件工程师 |
 
 ```mermaid

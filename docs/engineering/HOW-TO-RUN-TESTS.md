@@ -12,9 +12,11 @@
 | `$CORE_REPO` | P3、P4、P5、P15、P19、T2-21、T3-07、T3-08、T3-09、T3-10、T3-12、T3-22、T3-24、T3-25 | `python tests/selfcheck.py`（`--full` 加上约 45 分钟的 P5） |
 | `$TOOL` | T1-15、T1-35、T1-19 / T1-20 | `python tests/selfcheck.py` |
 | `$PORTTOOL` | T4-01、T4-02、T4-04、T4-05（T4-03 在 WSL 里另跑，见 [HOW-TO-RUN-PORTTOOL-TESTS.md](HOW-TO-RUN-PORTTOOL-TESTS.md)） | `TestCase/test.sh all`（`quick` 跳过浏览器那步） |
-| `$TEST` | 契约（P1、P2、P11、P20、P21）、bootloader 替身上的整机用例（T1-18 等，见下文「主机侧测试」）、Renode（T1-37、T1-27、T3-05、T3-11、T4-10）、`$PORTTOOL` 的 T4-01 和 T4-05（要在主机上编固件，`go test ./...` 跳过它们）、`$ETSPROD` 的 T3-23、`TestCase.exe`、上板脚本、T1-34 | `python tools/selfcheck.py`（`--quick` 跳过慢的；上板脚本不进自检）；每次跑完写一份带日期和各仓提交号的结果，在 `$TEST/Output/selfcheck/`（不进 git，留最近 30 份） |
+| `$TEST` | 契约（P1、P2、P11、P20、P21）、bootloader 替身上的整机用例（T1-18 等，见下文「主机侧测试」）、Renode（T1-37、T1-27、T3-05、T3-11、T4-10）、`$PORTTOOL` 的 T4-01 和 T4-05（要在主机上编固件，`go test ./...` 跳过它们）、`$ETSPROD` 的 T3-23、`TestCase.exe`、上板脚本、T1-34 | `python tools/selfcheck.py`（`--quick` 跳过慢的；上板脚本不进自检） |
 | `$ETSPROD` | T3-23（`$TEST` 的 selfcheck 也跑它） | `python -m unittest discover tests` |
 | `$PROD` | 文档检查 P7、P8、P9、P12、P13、P14、P18 | `python tools/check_docs.py` |
+
+**每个入口跑完都在自己仓的 `Output/selfcheck/<日期-时间>.json` 留一份结果**（五个仓同一个位置，不进 git，各留最近 30 份）：各步 PASS / FAIL / SKIP、每步覆盖的用例号、跑的时候读到的各仓提交号（工作区有改动的带 `+dirty`）。`$BOOT` 的 ctest 由 `tests/CMakeLists.txt` 写进构建目录的 `CTestCustom.cmake` 在跑前跑后自动写，不用另跑命令。P7 读这五处（见下文 P7）。
 
 **下文的 `tools/...`、`host/...`、`onboard/...` 不加前缀时都在 `$TEST` 根目录跑。** 其他仓的命令写明仓名。
 
@@ -269,7 +271,7 @@ python tests/check_core_sync.py          # 在 $CORE_REPO 下
 python tools/check_status_sync.py        # 在 $PROD 下；加 --list 只打印解析结果
 ```
 
-需求表（`$PROD/docs/modules/` 下的模块文档和 `docs/engineering/README.md`）引用的用例，和用例表（同几份模块文档、`ACCEPTANCE-CHECKLIST.md`、本文件）定义的用例必须对得上。抓六类漏洞：需求拿某条用例当证据、但没有用例表定义它；用例表定义了某条用例、但没有需求在引用它；某条用例引用的需求号没有需求表定义；`$TOOL`、`$TEST` 两个 `selfcheck.py` 的 `CATALOG` 里有一步没有文档定义；模块测试表里「条件」写主机侧、状态 ✅ 的用例，没有任何例行入口在跑（`$TEST`、`$TOOL`、`$CORE_REPO` 的 selfcheck，`$PORTTOOL` 的 `TestCase/test.sh`，`$BOOT` 的 ctest，或它们调用的脚本；确实在别处跑的写进 `ROUTINE_ELSEWHERE` 并写明原因。T4-05 曾在只有手动菜单会跑它的情况下红了两天、表上仍是 ✅，2026-12-15）；第六类：标 ✅ 的主机侧用例，最近一次有记录的运行是失败（读 `$TEST` selfcheck 写的结果文件，每个用例看跑过它的最新一份，SKIP 不算，报出那次的时间和各仓提交号）。只有 `$TEST` 的 selfcheck 写结果文件：别的例行入口（`$PORTTOOL` 的 `test.sh`、`$BOOT` 的 ctest、`$TOOL` 和 `$CORE_REPO` 的 selfcheck）只跑的用例，状态仍是人填的；结果比表旧也不报。退出码：0 一致，1 有漂移，2 缺文件。
+需求表（`$PROD/docs/modules/` 下的模块文档和 `docs/engineering/README.md`）引用的用例，和用例表（同几份模块文档、`ACCEPTANCE-CHECKLIST.md`、本文件）定义的用例必须对得上。抓六类漏洞：需求拿某条用例当证据、但没有用例表定义它；用例表定义了某条用例、但没有需求在引用它；某条用例引用的需求号没有需求表定义；`$TOOL`、`$TEST` 两个 `selfcheck.py` 的 `CATALOG` 里有一步没有文档定义；模块测试表里「条件」写主机侧、状态 ✅ 的用例，没有任何例行入口在跑（`$TEST`、`$TOOL`、`$CORE_REPO` 的 selfcheck，`$PORTTOOL` 的 `TestCase/test.sh`，`$BOOT` 的 ctest，或它们调用的脚本；确实在别处跑的写进 `ROUTINE_ELSEWHERE` 并写明原因。T4-05 曾在只有手动菜单会跑它的情况下红了两天、表上仍是 ✅，2026-12-15）；第六类：标 ✅ 的主机侧用例，最近一次有记录的运行是失败（读五个例行入口各自写在 `Output/selfcheck/` 的结果文件，每个用例看跑过它的最新一份，SKIP 不算；同一份里有几步都跑了它（如 ctest 的 24 个 `T2-34.*`），有一步失败就算失败；报出那次的时间、文件和各仓提交号）。还没有任何记录的 ✅ 用例只点名、不报红（快速模式跳过的那些，跑一次完整的就有了）；结果比表旧也不报。退出码：0 一致，1 有漂移，2 缺文件。
 
 ### P8 · 一个事实只能写在一个文件里
 

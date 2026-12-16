@@ -724,8 +724,8 @@ Klemmblock A，Lower Deck。代码 porttool_dout.c（`$BOOT/TestCase/porttool/po
 |---|---|
 | **板子做什么** | `ga=none` 时不按周期发，只发 `pt.set knx tx=` 叫它发的那一条 GroupValueWrite（源地址是会话的 `src=`）；收到的每条报文和确认字节照常报出来 |
 | **敲什么** | `pt.start knx mode=frames ga=none period=500`；发一条 `pt.set knx tx=1/2/3:1`（组地址 主/中/子，值 0–63，放进 APDU 的 6 位短值），或 `tx=1/2/3:x0CA1`（`x` 后 1–6 字节十六进制数据，跟在 APCI 后面，比如 DPT 9 温度 23.7；决策 220）；改源地址 `pt.set knx src=1.1.250`。`tx=` 只在 `mode=frames` 下收 |
-| **事件帧** | 发出 `!knx.tx … dst=1/2/3 val=1 idle=1 raw=…`（数据式是 `val=x0CA1`）；收到 `!knx.rx … crc=raw｜inv｜bad … raw=… inv=…`，单字节是确认（`crc=ack｜nak｜busy｜bad`）。面板按 `raw=`（`crc=inv` 时按反相那份）自己解源地址、目的地址、类型和值 |
-| **周期帧** | 照常的 `!knx`：`bus` `vcc` `pulses` `dropped` `chars` `bad` `w_avg` `d_avg`（还有 `ok` `idle` `mismatch` `quiet_ms`）；frames 模式的帧层计数 `rx_frames` `tx_frames` `crc_raw` `crc_inv` `crc_bad` `acks` `ack_other` `partial` 另起一行 `!knx.sum`（两组合在一行超过 `PORTTOOL_REPLY_MAX` 192 会被截断，TODO #137 拆开；面板在 `ptlib/knxwin.go` 把两行并进板子那栏） |
+| **事件帧** | 发出 `!knx.tx … dst=1/2/3 val=1 idle=1 raw=…`（数据式是 `val=x0CA1`）；收到 `!knx.rx … crc=raw｜inv｜bad … raw=… inv=…`，单字节是确认（`crc=ack｜nak｜busy｜bad`）。面板按 `raw=`（`crc=inv` 时按反相那份）自己解源地址、目的地址、类型和值。**噪声限行**（工装 0.19.3 起，[决策 261](../../tables/DECISIONS.md)）：校验不过的帧（`crc=bad`）和不是 ACK 的单字节每秒最多报 10 行，多出来的只计数（`crc_bad`、`ack_other`），`!knx.sum` 的 `hidden=` 是这次会话里没逐条报的个数；通过校验的报文和 ACK 照旧每条一行 |
+| **周期帧** | 照常的 `!knx`：`bus` `vcc` `pulses` `dropped` `chars` `bad` `w_avg` `d_avg`（还有 `ok` `idle` `mismatch` `quiet_ms`）；frames 模式的帧层计数 `rx_frames` `tx_frames` `crc_raw` `crc_inv` `crc_bad` `acks` `ack_other` `partial` `hidden` 另起一行 `!knx.sum`（两组合在一行超过 `PORTTOOL_REPLY_MAX` 192 会被截断，TODO #137 拆开；面板在 `ptlib/knxwin.go` 把两行并进板子那栏） |
 | **判不判** | 不判，只记录；KNX 端口结论照旧由 `knx.loop` 给 |
 
 板子在同一对线上收得到自己发的那条：面板把它并进这条报文的那一行，「板子收到」写「读回自己的」（[决策 260](../../tables/DECISIONS.md)），不另起一行。
@@ -957,6 +957,7 @@ flowchart LR
 | 这些走自己的 USB 代码（`src/stlinkusb`，不经 CLI） | 为什么 |
 |---|---|
 | 列探针（序列号、固件版本）、读目标电压（板子上没上电）、上电时不复位地读芯片 UID 和 DP IDCODE | 毫秒级（CLI 要约 1 分钟，没上电的目标会让 CLI 一直重试）；只读、不依赖 ST 的 CLI。Windows 走 WinUSB 系统调用、Linux 走 usbfs ioctl，都不开 cgo；macOS 不支持，退回下面的 CLI。严格只读：除读所需的调试口寄存器写外，不写板子、不复位、不停核、不碰选项字节 |
+| **控制口不回话时看板子**（`stlinkusb.ReadCore`，`src/stlinkusb/core.go`，[决策 262](../../tables/DECISIONS.md)）：进 SWD hotplug，读两次 DHCSR（`S_HALT` / `S_LOCKUP` / `S_SLEEP` / `S_RETIRE_ST`）、ICSR 的 VECTACTIVE、CFSR、HFSR，从 DWT_PCSR 采 4 次 PC（`DEMCR.TRCENA` 原来关着就临时打开、走之前写回原值），在故障处理里时再读固件记在 SRAM4 的最后一次故障（`boot_fault.h`，有故障时的 PC），然后退出调试 | 不复位、不停核，板子在跑就照样跑；探针被烧录或检测占着时不等，下次再看（`ErrBusy`），不挡人用 ST-Link |
 | 闪板子的 LED3 认探针（`stlinkusb.Blink`）：进 SWD hotplug，存好 `RCC_AHB4ENR` + `GPIOE_MODER/OTYPER/ODR`，开 GPIOE 时钟、把 PE2 设成推挽输出、用 BSRR 以 4 Hz 拨 8 s，再原样写回（时钟位只在原来关的时候清回）并读回比对 | LED3（绿，HBEAT，PE2，高亮）是板上唯一软件能驱动的灯；闪板子自己的灯比闪 ST-Link 的 COM 灯更好认（COM 灯那套实测不闪）。覆盖固件自己对 LED3 的使用 8 s，完事原样恢复；空片和跑着的板都能闪。只在按「闪板子灯」时做（决策 218） |
 | **自动设 BOR 档位**（`stlinkusb.ReadBOR` / `EnsureBOR`，`src/stlinkusb/bor.go`）：读 `OPTSR_CUR` 的 BOR_LEV，不是 3 档（2.7 V）就解锁选项字节、把 OPTSR_CUR 原样拷进 OPTSR_PRG、只把 BOR_LEV 设成 11、OPTSTART、轮 OPT_BUSY、查 OPTCHANGEERR、重新上锁、读回校验；RDP≠0xAA / 开了安全位 / 上次改动报过错就拒写 | 本板要 BOR 3 档（欠压复位，TODO-fixture 124），ST 出厂是 0 档；用户 2026-12-07 定「根据芯片自动设置，不用提醒」。只写选项字节 BOR_LEV 这一项，不擦 flash / 不复位 / 不停核（HAL 也是运行态做的）；H7 上 OPTSTART 不触发复位，改完读 OPTSR_CUR 就生效。失败才说话（连接区短词「BOR 没设上」）。上电板一出现就自动做（每块按 UID 一次），改动写进面板日志 |
 
@@ -1362,8 +1363,8 @@ AI、AO、DO 的会话开时写明全部通道（`ch=1,2` / `ch=1,…,8`）：�
 |---|---|---|
 | 板子 USB | 被测板自己的 USB 口（按序列号，决策 163）在电脑上，或这一行选了口；模拟板总是绿 | 重读串口列表再画 |
 | 网口 | 探到了板子地址 | `POST /api/conn {"ip": true}`，按下面「网口」一行再探一次（还在探时不重复） |
-| RS232 | 控制口连上 | 没有（它就是第一步） |
-| RS485、CAN | 自动识别认出来了，或这一行选了口 | `POST /api/match {}`，重新识别 |
+| RS232 | 控制口连上、板子在回话 | 自动找（`POST /st/1/api/match/control`，下面「转换器自动识别」）：本面板开着的控制口先断开，所有候选口从头问一遍，找到的那个登记、连上；有测试在跑时拒做（[决策 263](../../tables/DECISIONS.md)） |
+| RS485、CAN | 自动识别认出来了，或这一行选了口 | `POST /api/match {"fresh": true}`，从头识别：本面板开着的转换器先放开，这次没认出来的旧选择清掉（[决策 263](../../tables/DECISIONS.md)） |
 | 标准机 | 连上 | 没有另外的按钮：「连接」就是 |
 | KNX 接口 | 选好了一个接口 | 重新找接口（`/api/knxusb {"rescan": true}`，USB 和网络上的一起） |
 | ST-Link | 找到探针 | `POST /api/conn {"stlink": true}` |
@@ -1371,6 +1372,7 @@ AI、AO、DO 的会话开时写明全部通道（`ch=1,2` / `ch=1,…,8`）：�
 | 行 | 做法 | 为什么 |
 |---|---|---|
 | 控制口 | 按 1 号工位接线登记里的控制口（C.3.10「接线登记」，`stations.json`）：那个口上工装固件回了 `pt.id` 就自动连上，板子拔走断开、插回再连；登记改成别的口或清掉时放开原来的口；没登记时连接区这一行写「没登记：点这里登记」。登记窗口「换」列出候选串口（蓝牙串口不列，认法同下面「不碰的口」；每项是口名和转换器的名字，像 RS232 转换器的后面标一句；不列模拟板：模拟板在 ST-Link 那一行选，见 C.3.10「接线登记」），另有「自动找」（下面「转换器自动识别」）。连上后每秒一次 `pt.run rtc.read` 显示板子时间；控制口上有命令在跑时这一秒跳过，不排队。端口名除了串口和 `sim`，还可以是 `tcp:主机:端口`：板子的命令口是一个 TCP 端口，即 Renode 里跑的真工装镜像（用例 T4-10，[HOW-TO-RUN-PORTTOOL-TESTS.md](../../engineering/HOW-TO-RUN-PORTTOOL-TESTS.md)「Renode 里的工装固件」）；设了环境变量 `PORTTOOL_TCP_BOARD=主机:端口` 时候选里多一项「Renode 里的工装固件」，连着它时不做转换器自动识别 | 研发测试和大屏同一套登记，人不用每次选口（用户 2026-11-23）。协议没有请求 id，命令只能一条条走；排在长命令后面的读时间会把人点的命令往后推。RS232 转换器那一句只是提示、不替人选（`web/js/gear.js` 的 `looksLikeRs232`）：只能按转换器的名字认，不同转换器的 VID/PID 可能相同 |
+| 控制口不回话 | 开着但超过 5 s 没回 `rtc.read` / `pt.id` 时这一行写短词：板子还在往控制口发行（2 s 内收到过任何一行）写「忙，不回命令」，「?」说是正在跑的测试刷满了线路、停掉它就好（[决策 261](../../tables/DECISIONS.md)）；一行都没有写「没应答」（[决策 224](../../tables/DECISIONS.md)）。登记了 ST-Link 时，同时经它看一眼芯片（`hangcheck.go`，[决策 262](../../tables/DECISIONS.md)），后面再跟一个短词：「板子在跑（RS232 不通）」/「板子死机（HardFault，pc=0x…）」/「板子被调试器停住了」/「ST-Link 读不到板子」，原始读数（DHCSR、VECTACTIVE、CFSR、HFSR、PC 采样）在「?」里，结果也写进日志。不回话期间每 15 s 再看一次，板子一回话短词就消失；模拟板（没登记 ST-Link）不看 | 「没应答」分不清板子死了还是线路被占满：KNX 接收线噪声多时，旧工装每个坏帧一行，把 115200 的控制口塞满，命令几秒没人读（2026-12-16 现场，[决策 261](../../tables/DECISIONS.md)）；ST-Link 能在不碰板子的情况下说出它到底在不在跑 |
 | 板子时间的日志 | 每秒那条 `OK rtc.read` 归进日志的「板子自述」一类：默认不显示，勾上就回来，导出照留 | 一秒一行会把日志刷掉；时间已显示在控制口下面 |
 | `pt.caps` 的日志 | 面板发的 `pt.caps` 和它的应答（`OK porttool=` / `port=` / `vals=` / `limits=` / `terms=` / `run=` 行）也归「板子自述」：默认不显示，日志里照留、导出照留；人在命令框里敲 `pt.caps` 时自动勾上这一类（`web/js/core.js:87-93`、`:206-210`） | 面板每条命令之后都重读 `pt.caps`（`panel.go:662-669`），不藏会刷掉日志；人自己敲了就是要看 |
 | 日志整块重绘 | 暂停后继续、清空、改筛选、自动勾上 `pt.caps` 时，最近 4000 行一次拼进一个 DocumentFragment 再挂上，不逐行追加（`web/js/core.js:128-135`） | 逐行追加每行都触发一次排版，4000 行会把页面卡住好几秒 |
@@ -1388,9 +1390,9 @@ AI、AO、DO 的会话开时写明全部通道（`ch=1,2` / `ch=1,…,8`）：�
 
 | 项 | 做法 | 为什么 |
 |---|---|---|
-| 控制口「自动找」 | 接线登记里控制口「换」的菜单第一项：对每个候选串口以 115200 发 `pt.caps`，1.5 s 内回 `OK porttool=` 的就是控制口，记进登记，随后自动连上。两个以上都回（另一块多半是标准机）或一个都没回时不连，写明试了哪些口、各自怎样。一个都没回时，结论一句短的（`go.match.ctl.none` / `none_busy`），把**打不开 / 占用**的口（`open_failed`，多半被别的程序占着）拎到最前（`{busy}`），逐口明细（`tried`）里占用写 `go.match.skip.in_use_err`、打不开写 `go.match.skip.open_failed`，占用和打不开按系统错误码分（`ptmatch.Tried.Kind`，[决策 213](../../tables/DECISIONS.md)，COM3 现场） | RS232 转换器只能按名字猜（上面「控制口」一行）；只有板子答得出自己是不是工装 |
-| 不碰的口 | 蓝牙串口（名字里有 Bluetooth / 蓝牙 / 藍牙，或 Linux 的 `rfcomm`）、ST 的 USB 编号 `0483:*`（ST-Link 虚拟串口，`5740` 是板子自己的 USB）、CANable `16D0:117E`（它走 CAN 那条）；另外控制口、标准机的口、别的连接行绑着的口也不碰 | 这些口一看就不是要找的转换器；蓝牙口一打开要卡好几秒 |
-| 自动认 RS485 / CAN | 控制口连上后自动跑一次；没认出来的那一行灰着，点它的「重试」再跑一次（[决策 170](../../tables/DECISIONS.md)）。剩下的候选串口按顺序编号 1、2、3…，CANable 接着编；板子跑 `pt.run match ms=3000`（A.3），PC 在板子打出 `MATCH_TEST:` 那行后（最多等 1 s）每 300 ms 发一轮：串口以 115200 发 `OPLC-<n>
+| 控制口「自动找」 | 接线登记里控制口「换」的菜单第一项，也是连接区控制口那一行灰时的「重试」：已经连着时先断开本面板自己的连接（期间 1 号工位不自己重连，`Server.ctlSearch`），连着的口和别的口一起重新问；有测试在跑时拒做（断开会停掉测试，`go.match.ctl.testing`）（[决策 263](../../tables/DECISIONS.md)）。对每个候选串口以 115200 发 `pt.caps`，1.5 s 内回 `OK porttool=` 的就是控制口，记进登记，随后自动连上。两个以上都回（另一块多半是标准机）或一个都没回时不连，写明试了哪些口、各自怎样。一个都没回时，结论一句短的（`go.match.ctl.none` / `none_busy`），把**打不开 / 占用**的口（`open_failed`，多半被别的程序占着）拎到最前（`{busy}`），逐口明细（`tried`）里占用写 `go.match.skip.in_use_err`、打不开写 `go.match.skip.open_failed`，占用和打不开按系统错误码分（`ptmatch.Tried.Kind`，[决策 213](../../tables/DECISIONS.md)，COM3 现场） | RS232 转换器只能按名字猜（上面「控制口」一行）；只有板子答得出自己是不是工装 |
+| 不碰的口 | 蓝牙串口（名字里有 Bluetooth / 蓝牙 / 藍牙，或 Linux 的 `rfcomm`）、ST 的 USB 编号 `0483:*`（ST-Link 虚拟串口，`5740` 是板子自己的 USB）、CANable `16D0:117E`（它走 CAN 那条）；另外认转换器时不碰控制口和标准机的口，明细里写它们是什么（「板子的控制口」「标准机接在这个口上」），不写「占用」。本面板为 RS485 / CAN 开着的转换器先关掉、和别的口一起试；「占用」只留给别的程序开着、打不开的口（[决策 263](../../tables/DECISIONS.md)） | 这些口一看就不是要找的转换器；蓝牙口一打开要卡好几秒 |
+| 自动认 RS485 / CAN | 控制口连上后自动跑一次；没认出来的那一行灰着，点它的「重试」再跑一次（[决策 170](../../tables/DECISIONS.md)）；接线登记里 RS485、CAN 的「换」菜单也有「自动找」，同「重试」。人按的「重试」「自动找」和「重新检测」是从头找：原来选的不管认没认出都不留，这次没认出来的那一行清空；打开页面时自己跑的那次不清（[决策 263](../../tables/DECISIONS.md)）。剩下的候选串口按顺序编号 1、2、3…，CANable 接着编；板子跑 `pt.run match ms=3000`（A.3），PC 在板子打出 `MATCH_TEST:` 那行后（最多等 1 s）每 300 ms 发一轮：串口以 115200 发 `OPLC-<n>
 `、彼此错开 15 ms，CANable 以 500 kbit/s 发一帧 ID `0x5A5`、数据 `OPLC-<n>`。板子听完报两个端子各收到哪些号，面板按号对回口 | 转换器型号不可控，只有板子说得出哪个转换器接在哪个端子上（决策 146）；错开发是为了两个 RS485 转换器接在一对线上时不撞成乱码，那样能报出「两个都在」 |
 | 认出来了 | RS485 端子只收到一个串口的号：RS485 一行自动选上这个口（同手选，记进 `porttool_ports.json`，方案和 `porttool run` 照用，不打开它）。CAN 端子收到 CANable 的号：CAN 一行同样自动选上这个 CANable、记进 `porttool_ports.json`，不打开它 | 测试按左边选的口开对端（决策 168）；CAN 一行选「自动」时才按 USB 编号找 CANable（C.3.7） |
 | 没认出来 | 每个端子一句大白话：什么都没收到（查接线和转换器电源）；收到了东西但不是暗号（RS485 波特率不对或 A / B 接反，CAN 波特率不对或 H / L 接反）；收到两个口的号（两个转换器接在同一对线上）；收到别的端子那类转换器的号（如「COM12 的暗号出现在 CAN 端子上」：串口转换器接到了 CAN 端子）；电脑上没有 CANable；端子没起来（`_ok=0`）。这句不显示在行上，放在这一行的悬停提示里；没认出来的那一行灰着、退回手选（下拉） | 决策 146「兜底」；只用颜色表示连没连上（决策 170） |
@@ -1399,7 +1401,7 @@ AI、AO、DO 的会话开时写明全部通道（`ch=1,2` / `ch=1,…,8`）：�
 | 前提 | RS485 或 CAN 会话在跑时板子回 `busy=1`，悬停里说先停掉再识别；固件里没有 `match` 目标（旧固件）时两行退回手选，悬停里写明。反过来，识别还没跑完（含连上后排在取地址后面等着的那次）时点「开始」或完整测试，先等识别跑完再开始 | 识别要占用这两个端子，还开着 CANable 和串口转换器；同时开测会报「串口被占」 |
 | 模拟板 | 不碰这台电脑的任何串口：候选是假串口 `SIM-A`、`SIM-B` 和假 CANable `SIM-CAN`，发出的暗号经 `sim.tok` 进模拟板，模拟板按自己的假接线（默认 `SIM-A` 接 RS485、`SIM-B` 不接、`SIM-CAN` 接 CAN，`sim.wiring` 可改）送到端子上，板子那半跑真的 `match` 目标；认出来的口只显示、不绑定（模拟板自己扮演对端） | 面板流程能完整走，同时不往真串口发东西 |
 
-接口：`POST /api/match {}` 重新识别（在后台跑，结果随 `GET /api/conn` 的 `match` 回来：`{"running", "at", "sim", "terms": {"rs485" / "can": {"ok", "com", "why"}}, "unseen", "skipped": [{"com", "why"}], "error"}`，`skipped` 是没试的口和原因，`unseen` 页面不显示）；`POST /api/match/control {}` 找控制口，回 `{"found", "tried": [{"com", "why"}], "error"}`。
+接口：`POST /api/match {}` 重新识别、`{"fresh": true}` 从头识别（在后台跑，结果随 `GET /api/conn` 的 `match` 回来：`{"running", "at", "sim", "terms": {"rs485" / "can": {"ok", "com", "why"}}, "unseen", "skipped": [{"com", "why"}], "error"}`，`skipped` 是没试的口和原因，`unseen` 页面不显示）；`POST /api/match/control {}` 找控制口（连着就先断开），回 `{"found", "tried": [{"com", "why"}], "error"}`。
 
 **标准机的接口**（执行器那头用 `Server.refBoard()` 拿到这条连接，传给 `ptseq.Runner.Ref`）：
 
@@ -1409,7 +1411,7 @@ AI、AO、DO 的会话开时写明全部通道（`ch=1,2` / `ch=1,…,8`）：�
 | `POST /api/ref {"port": "COM7"}`（`"sim"` = 模拟板） | 连上，读 `pt.caps` 确认是工装固件；不能和控制口同一个口 | 同上；失败时 `error` |
 | `POST /api/ref {"port": ""}` | 断开 | 同上 |
 
-连接区的总状态 `GET /api/conn`：`{"clock": {"text", "at", "error"}, "ref": {…}, "stlink": {"cli", "probes": [{"sn", "fw", "board", "volts", "powered", "target", "target_err"}], "error"}, "links": {"<端口>": {"com", "rxLines", "echoed", "error", …}}}`（`volts`/`powered`/`target` 由 `src/stlinkusb` 填，[决策 218](../../tables/DECISIONS.md)）；`POST /api/conn {"stlink": true}` 重新查 ST-Link，`POST /api/conn {"ip": true}` 重新探板子地址（网口一行的「重试」）。`POST /api/stlink/blink {sn, seconds}` 让这个探针后面板上的 LED3（PE2，绿）闪几秒（测试实例拒做，`stlinkusb.RefuseReal`）。`POST /api/stlink/select {n:1, sn}` 跑以 ST-Link 为起点的整套流程（登记 + 自动设 BOR + 检测 + 烧录提示 / 切换，决策 218），研发接线第一、二步按它的结果分步（决策 219）。
+连接区的总状态 `GET /api/conn`：`{"clock": {"text", "at", "error"}, "ctl_quiet_ms", "ctl_heard_ms", "hang": {"word": "checking｜run｜fault｜halted｜noread", "fault", "pc", "regs", "detail"}, "ref": {…}, "stlink": {"cli", "probes": [{"sn", "fw", "board", "volts", "powered", "target", "target_err"}], "error"}, "links": {"<端口>": {"com", "rxLines", "echoed", "error", …}}}`（`volts`/`powered`/`target` 由 `src/stlinkusb` 填，[决策 218](../../tables/DECISIONS.md)）；`POST /api/conn {"stlink": true}` 重新查 ST-Link，`POST /api/conn {"ip": true}` 重新探板子地址（网口一行的「重试」）。`POST /api/stlink/blink {sn, seconds}` 让这个探针后面板上的 LED3（PE2，绿）闪几秒（测试实例拒做，`stlinkusb.RefuseReal`）。`POST /api/stlink/select {n:1, sn}` 跑以 ST-Link 为起点的整套流程（登记 + 自动设 BOR + 检测 + 烧录提示 / 切换，决策 218），研发接线第一、二步按它的结果分步（决策 219）。
 
 **标准机设置页**（[决策 135](../../tables/DECISIONS.md)；实现在 `$PORTTOOL/src/refboard`、`src/ptpanel/refboard.go`、`web/js/refboard.js`）：
 

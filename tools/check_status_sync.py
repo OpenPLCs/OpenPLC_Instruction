@@ -21,10 +21,15 @@ pointing back at the requirement, so a test could claim to cover anything.
     calls): T4-05 was red for two days (2026-12-13..15) while the table said
     ✅, because only a hand-typed menu item ran it.
 
-What it does NOT catch: a status that is simply out of date -- "T3-01 failed
-yesterday but R3-01 still says ✅". That needs the run result to reach the
-table by itself, and today a person types it in. The last check only makes
-sure such a case is at least run by something people run.
+  * a host-side case marked ✅ whose latest run failed: $TEST's selfcheck
+    writes a dated result file with the commit of every repo it read
+    ($TEST/Output/selfcheck/, RESULT_SOURCES); for each ✅ case the newest
+    file that ran it (PASS or FAIL, a SKIP does not count) decides.
+
+What it does NOT catch: a case only a routine entry without a result file
+runs (the PortTool test menu, the bootloader's ctest, the IAPTool and board
+package selfchecks) -- for those the table is still typed in by a person; and
+a result older than the table's last edit is not flagged, only dated.
 
     python tools/check_status_sync.py           report and exit 1 on any drift
     python tools/check_status_sync.py --list    just print what it parsed
@@ -33,6 +38,7 @@ Exit 0 = they agree, 1 = they do not, 2 = a document was not found.
 """
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -70,9 +76,14 @@ NOT_A_STATUS_ROW.update(
     {"CHK-B%d" % i: "a step of the release grid" for i in range(1, 10)})
 
 # Host-side ✅ cases deliberately run outside every routine entry, with why.
-ROUTINE_ELSEWHERE = {
-    "T3-23": "$ETSPROD's own unittest (python -m unittest discover tests); no selfcheck covers that repo yet",
-}
+ROUTINE_ELSEWHERE = {}
+
+# Where routine entries leave their dated result files (repo key, directory,
+# glob). Each file: {"started_at", "commits": {repo: id}, "steps": [{"id",
+# "state": PASS|FAIL|SKIP, "cases": [case ids]}]}.
+RESULT_SOURCES = (
+    ("TEST_REPO", "Output/selfcheck", "????????-??????.json"),
+)
 
 # The entries people run as a matter of course (repo key, file). A case counts
 # as routinely run when its id, or a range holding it, is in one of these files
@@ -184,6 +195,31 @@ def routine_ids():
                 if any(part in ("Output", "build", ".git") for part in hit.parts):
                     continue
                 out |= ids_named(hit.read_text(encoding="utf-8", errors="replace"))
+    return out
+
+
+def latest_results():
+    """case id -> (state, started_at, file, commits) from the newest result file
+    that ran it; a SKIP does not count as a run."""
+    files = []
+    for key, rel, pattern in RESULT_SOURCES:
+        root = getattr(cfg, key, "") or ""
+        if root:
+            files += sorted((Path(root) / rel).glob(pattern))
+    runs = []
+    for f in files:
+        try:
+            doc = json.loads(f.read_text(encoding="utf-8"))
+            runs.append((str(doc["started_at"]), f, doc))
+        except (OSError, ValueError, KeyError, TypeError):
+            Warn("  unreadable result file %s, ignored" % f)
+    out = {}
+    for started, f, doc in sorted(runs, key=lambda r: r[0]):
+        for step in doc.get("steps") or []:
+            if step.get("state") not in ("PASS", "FAIL"):
+                continue
+            for cid in step.get("cases") or []:
+                out[cid] = (step["state"], started, f, doc.get("commits") or {})
     return out
 
 
@@ -468,6 +504,28 @@ def main():
         else:
             Ok("  every one is run by a selfcheck, the PortTool test menu or ctest")
 
+    Section("every host-side ✅ case passed its latest recorded run")
+    latest = latest_results()
+    if not latest:
+        Warn("  no result file yet (%s); run $TEST's tools/selfcheck.py"
+             % ", ".join("%s/%s" % (k, rel) for k, rel, _ in RESULT_SOURCES))
+    else:
+        where = host_ok_cases(mods)
+        red = sorted(c for c in where if latest.get(c, ("",))[0] == "FAIL")
+        for cid in red:
+            state, started, f, commits = latest[cid]
+            Fail("  %-8s %s says ✅, its latest run failed: %s (%s; %s)"
+                 % (cid, where[cid], started, f.name,
+                    ", ".join("%s %s" % (k.replace("_REPO", ""), v) for k, v in sorted(commits.items()))))
+        if red:
+            Fail("     fix it and rerun, or take the ✅ off the table")
+            problems += len(red)
+        else:
+            seen = [c for c in where if c in latest]
+            newest = max(latest[c][1] for c in seen) if seen else "-"
+            Ok("  %d of %d host-side ✅ cases have a recorded run, none failed (newest %s)"
+               % (len(seen), len(where), newest))
+
     Section("result")
     print("  %d requirement(s), %d case(s) claimed, %d case(s) defined"
           % (len(reqs), len(claimed_x), len(defined_x)))
@@ -476,7 +534,7 @@ def main():
         Warn("this check cannot see a STALE status; only a structural mismatch")
         return 1
     Ok("every cited case is defined, and every defined case is cited")
-    Warn("it still cannot tell you whether any of those results is out of date")
+    Warn("a case is only as fresh as its latest result file; entries without one are typed in by hand")
     return 0
 
 

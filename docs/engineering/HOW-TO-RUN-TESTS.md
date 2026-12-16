@@ -12,8 +12,8 @@
 | `$CORE_REPO` | P3、P4、P5、P15、P19、T2-21、T3-07、T3-08、T3-09、T3-10、T3-12、T3-22、T3-24、T3-25 | `python tests/selfcheck.py`（`--full` 加上约 45 分钟的 P5） |
 | `$TOOL` | T1-15、T1-35、T1-19 / T1-20 | `python tests/selfcheck.py` |
 | `$PORTTOOL` | T4-01、T4-02、T4-04、T4-05（T4-03 在 WSL 里另跑，见 [HOW-TO-RUN-PORTTOOL-TESTS.md](HOW-TO-RUN-PORTTOOL-TESTS.md)） | `TestCase/test.sh all`（`quick` 跳过浏览器那步） |
-| `$TEST` | 契约（P1、P2、P11、P20、P21）、bootloader 替身上的整机用例（T1-18 等，见下文「主机侧测试」）、Renode（T1-37、T1-27、T3-05、T3-11、T4-10）、`$PORTTOOL` 的 T4-01 和 T4-05（要在主机上编固件，`go test ./...` 跳过它们）、`TestCase.exe`、上板脚本、T1-34 | `python tools/selfcheck.py`（`--quick` 跳过慢的；上板脚本不进自检） |
-| `$ETSPROD` | T3-23 | `python -m unittest discover tests` |
+| `$TEST` | 契约（P1、P2、P11、P20、P21）、bootloader 替身上的整机用例（T1-18 等，见下文「主机侧测试」）、Renode（T1-37、T1-27、T3-05、T3-11、T4-10）、`$PORTTOOL` 的 T4-01 和 T4-05（要在主机上编固件，`go test ./...` 跳过它们）、`$ETSPROD` 的 T3-23、`TestCase.exe`、上板脚本、T1-34 | `python tools/selfcheck.py`（`--quick` 跳过慢的；上板脚本不进自检）；每次跑完写一份带日期和各仓提交号的结果，在 `$TEST/Output/selfcheck/`（不进 git，留最近 30 份） |
+| `$ETSPROD` | T3-23（`$TEST` 的 selfcheck 也跑它） | `python -m unittest discover tests` |
 | `$PROD` | 文档检查 P7、P8、P9、P12、P13、P14、P18 | `python tools/check_docs.py` |
 
 **下文的 `tools/...`、`host/...`、`onboard/...` 不加前缀时都在 `$TEST` 根目录跑。** 其他仓的命令写明仓名。
@@ -269,7 +269,7 @@ python tests/check_core_sync.py          # 在 $CORE_REPO 下
 python tools/check_status_sync.py        # 在 $PROD 下；加 --list 只打印解析结果
 ```
 
-需求表（`$PROD/docs/modules/` 下的模块文档和 `docs/engineering/README.md`）引用的用例，和用例表（同几份模块文档、`ACCEPTANCE-CHECKLIST.md`、本文件）定义的用例必须对得上。抓五类漏洞：需求拿某条用例当证据、但没有用例表定义它；用例表定义了某条用例、但没有需求在引用它；某条用例引用的需求号没有需求表定义；`$TOOL`、`$TEST` 两个 `selfcheck.py` 的 `CATALOG` 里有一步没有文档定义；模块测试表里「条件」写主机侧、状态 ✅ 的用例，没有任何例行入口在跑（`$TEST`、`$TOOL`、`$CORE_REPO` 的 selfcheck，`$PORTTOOL` 的 `TestCase/test.sh`，`$BOOT` 的 ctest，或它们调用的脚本；确实在别处跑的写进 `ROUTINE_ELSEWHERE` 并写明原因。T4-05 曾在只有手动菜单会跑它的情况下红了两天、表上仍是 ✅，2026-12-15）。它仍看不出状态过期：只保证标 ✅ 的主机侧用例至少有例行入口在跑。退出码：0 一致，1 有漂移，2 缺文件。
+需求表（`$PROD/docs/modules/` 下的模块文档和 `docs/engineering/README.md`）引用的用例，和用例表（同几份模块文档、`ACCEPTANCE-CHECKLIST.md`、本文件）定义的用例必须对得上。抓六类漏洞：需求拿某条用例当证据、但没有用例表定义它；用例表定义了某条用例、但没有需求在引用它；某条用例引用的需求号没有需求表定义；`$TOOL`、`$TEST` 两个 `selfcheck.py` 的 `CATALOG` 里有一步没有文档定义；模块测试表里「条件」写主机侧、状态 ✅ 的用例，没有任何例行入口在跑（`$TEST`、`$TOOL`、`$CORE_REPO` 的 selfcheck，`$PORTTOOL` 的 `TestCase/test.sh`，`$BOOT` 的 ctest，或它们调用的脚本；确实在别处跑的写进 `ROUTINE_ELSEWHERE` 并写明原因。T4-05 曾在只有手动菜单会跑它的情况下红了两天、表上仍是 ✅，2026-12-15）；第六类：标 ✅ 的主机侧用例，最近一次有记录的运行是失败（读 `$TEST` selfcheck 写的结果文件，每个用例看跑过它的最新一份，SKIP 不算，报出那次的时间和各仓提交号）。只有 `$TEST` 的 selfcheck 写结果文件：别的例行入口（`$PORTTOOL` 的 `test.sh`、`$BOOT` 的 ctest、`$TOOL` 和 `$CORE_REPO` 的 selfcheck）只跑的用例，状态仍是人填的；结果比表旧也不报。退出码：0 一致，1 有漂移，2 缺文件。
 
 ### P8 · 一个事实只能写在一个文件里
 
@@ -471,19 +471,21 @@ python tools/upload_and_watch.py --bin <build>/RAM_Speed.ino.bin --key <板子�
 
 **比什么**（两步都跑了的项才比；只在一步里的项列出来，不算不一致）：
 
-| 比什么 | 记录里的字段 | 默认容差 | 默认值从哪来 |
-|---|---|---|---|
-| 每一项、每一路的结论 | `items[].outcome`（按 `item` 和 `channel` 对上） | 必须相同 | 这些项的判据是过 / 不过，同一块板两套固件该给同一个结论 |
-| AI1、AI2 每个测试点 | 这一点的读数偏差 `dev_pct_fs`（% FS），两步相减 | 0.5 % FS | 原先取判据 ±1 % FS 的一半；2026-12-14 判据收紧到指标表的模拟量精度（±0.5 % FS）后这个数要跟着重定，改成从指标表取（`$AI` TODO-fixture 131）。没实测过，上板后按实测改（[决策 164](../tables/DECISIONS.md)） |
-| AO1、AO2 每个测试点 | 同上，标准机读到的 | 0.5 % FS | 同上，判据 `ao1-out` / `ao2-out` |
-| 温度两路 | `ch1[1]`、`ch2[1]`（0.1 °C） | 2.0 °C | 两步之间隔几分钟，板子会升温。没实测过 |
-| 温度通道的基准 | `vdda`（mV） | 10 mV | 同一颗 VREFBUF，两边只差读法。没实测过 |
+| 比什么 | 记录里的字段 | 容差 |
+|---|---|---|
+| 每一项、每一路的结论 | `items[].outcome`（按 `item` 和 `channel` 对上） | 必须相同：这些项的判据是过 / 不过，同一块板两套固件该给同一个结论 |
+| AI1、AI2 每个测试点 | 这一点的读数偏差 `dev_pct_fs`（% FS），第 6 步减第 2 步 | 指标表，`ain` |
+| AO1、AO2 每个测试点 | 同上，标准机读到的 | 指标表，`aout` |
+| 温度两路 | `ch1[1]`、`ch2[1]`（0.1 °C） | 指标表，`temp` |
+| 温度通道的基准 | `vdda`（mV） | 指标表，`temp` 的 `vdda` |
+
+容差的数在端口指标表 `$PORTTOOL/src/ptspec/port-specs.json`（[决策 255](../tables/DECISIONS.md)），是各端口名下 `same_as_fixture` 的四个键，判什么、数从哪来见 [PORT-SPECS.md](../tables/PORT-SPECS.md)，脚本里不写数；这几个键只有这个脚本用，适用写「用户级」，P21 查它们都在表里
 
 AI 的原始码（`raw`）和 AO 的标准机原始码（`ref_raw`）照样打出来、不判：偏差就是从它们算的。网口、USB、SD、SDRAM 的速率不比，只比结论：两套固件的协议栈和驱动不同，速率本来不一样（[PORTTOOL-FLOW.md](../modules/M4/PORTTOOL-FLOW.md) A.9）。
 
 **测试点怎么对上**：记录里每个测试点是一次 `attempts[]`，带 `set`（目标值）和 `item`（属于哪一项）；脚本按 `item` 认它是哪一路，再按 `set` 对上两步的同一点。
 
-容差都能改：`--ai-tol`、`--ao-tol`（% FS）、`--temp-tol`（°C）、`--vdda-tol`（mV）。退出码：0 都一致，1 有不一致，2 输入不对（读不了、没有第 2 或第 6 步、两份不是同一块板、没有可比的）。脚本自己的单元测试：`python tools/test_compare_fixture_and_demo_readings.py`（手写的最小记录，格式照 `$PORTTOOL/src/ptreport/ptreport.go`；没用真记录：模拟板不写记录、第 6 步在模拟板上不能勾，见 [PORTTOOL-FLOW.md](../modules/M4/PORTTOOL-FLOW.md) C.3.3）。
+容差默认从 `$PORTTOOL` 仓里的指标表取；现场改过 PortTool 旁边那份就加 `--specs <PortTool 目录>/port-specs.json`。临时放宽某一项用 `--ai-tol`、`--ao-tol`（% FS）、`--temp-tol`（°C）、`--vdda-tol`（mV），按 ± 该值判。退出码：0 都一致，1 有不一致，2 输入不对（读不了、没有第 2 或第 6 步、两份不是同一块板、没有可比的、指标表里缺 `T3-27` 的键）。脚本自己的单元测试：`python tools/test_compare_fixture_and_demo_readings.py`（手写的最小记录，格式照 `$PORTTOOL/src/ptreport/ptreport.go`；没用真记录：模拟板不写记录、第 6 步在模拟板上不能勾，见 [PORTTOOL-FLOW.md](../modules/M4/PORTTOOL-FLOW.md) C.3.3）。
 
 **测不到什么**：demo 没有的项（编码器计数、KNX、复位原因等，A.9）；两步都只跑一次，读数的离散只靠容差兜着。
 

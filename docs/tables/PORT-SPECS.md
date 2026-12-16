@@ -115,6 +115,8 @@
 | 键 | 类别 | 适用 | 状态 | 判什么 | 依据 |
 |---|---|---|---|---|---|
 | `temp.read.ok`<br>`temp.read.vdda`<br>`temp.read.ch1_1`<br>`temp.read.ch2_1` | 指标 | 工装、用户级 | 起步值 | 板载温度和模拟参考电压 | VDDA 是片内 VREFBUF 2.5 V，允差 ±100 mV。两路 LM50 在产线室温应读 0–60 °C（LM50 精度 ±3 °C，[HARDWARE-FACTS.md](../hardware/HARDWARE-FACTS.md)「两路板载温度是 LM50 线性传感器」） |
+| `temp.same_as_fixture.diff_c` | 指标 | 用户级 | 起步值 | `T3-27`：同一块板上用户级（demo）读的两路温度减工装固件读的 | 两步之间隔几分钟，板子会升温，取 ±2 °C；没实测过，上板后按实测改 |
+| `temp.same_as_fixture.vdda_diff_mv` | 指标 | 用户级 | 起步值 | `T3-27`：温度通道基准 `vdda`，用户级减工装 | 同一颗 VREFBUF，两边只差读法，取 ±10 mV；没实测过 |
 
 ## 模拟输入 AI
 
@@ -124,6 +126,7 @@
 | `ain.read1.value` | 指标 | 工装、用户级 | 起步值 | AI1 校准后读数和标准值的偏差 | 对标三菱 FX5U 板载模拟量：25 ± 5 °C 时 ±0.5 % FS、0～55 °C 时 ±1.0 %（FX5U 硬件手册 JY997D53401 3.7 节）；西门子 S7-1200 CPU 1214C 板载 AI 是 10 位、3.0 % / 3.5 % FS，低一档。本板 16 位、每块板校准、产线在室温下测，取 ±0.5 % FS |
 | `ain.read2.value` | 指标 | 工装、用户级 | 起步值 | AI2 校准后读数和标准值的偏差 | 同 AI1 |
 | `ain.expect.tol_pct` | 指标 | 工装、用户级 | 起步值 | AI 对外部信号源的偏差（研发「其他机器」） | 同 AI1（±0.5 % FS），卡片上可调（决策 164） |
+| `ain.same_as_fixture.diff_pct` | 指标 | 用户级 | 起步值 | `T3-27`：AI1、AI2 同一测试点，用户级的偏差 `dev_pct_fs` 减工装的 | 同一块板、同一套接线和校准值，两套固件只差读法；先取模拟量精度 ±0.5 % FS，没实测过，上板后按实测改（决策 164） |
 
 ## 模拟输出 AO
 
@@ -133,6 +136,7 @@
 | `aout.out1.value` | 指标 | 工装、用户级 | 起步值 | AO1 实际输出和设定值的偏差 | 对标三菱 FX5U 板载 AO：25 ± 5 °C 时 ±0.5 % FS（FX5U 硬件手册 3.7 节），取 ±0.5 % FS |
 | `aout.out2.value` | 指标 | 工装、用户级 | 起步值 | AO2 实际输出和设定值的偏差 | 同 AO1 |
 | `aout.aging.tol_pct` | 指标 | 工装 | 起步值 | 老化：AO 环回 AI 的允差 | AO 设 25 %、75 % 两点，AI 读回在这个允差里算过（PORTTOOL-FLOW C.3.9）。老化在高温下跑，对标三菱 FX5U 0～55 °C 每路 ±1.0 %，AO、AI 两路串起来 2 % |
+| `aout.same_as_fixture.diff_pct` | 指标 | 用户级 | 起步值 | `T3-27`：AO1、AO2 同一测试点，标准机读到的偏差，用户级减工装 | 同 `ain.same_as_fixture.diff_pct` |
 
 ## RS232
 

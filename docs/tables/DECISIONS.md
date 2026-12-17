@@ -4161,3 +4161,26 @@ bootloader 仓每个版本建 GitHub release，附 `OpenPLC_BootLoader-<版本>.
 **理由**：改版电路已经上板验过；旧电路本身是错的（PB14 悬空、MCU 没上电时总线被占），留着两种极性只会让固件和板子配错。
 
 **什么情况下重开**：KNX 发送电路再改。
+
+## 267 · 板卡包的硬件配置一律照 bootloader / 工装；还不一样的每一条带理由写在 P2 里
+
+2026-12-17 定（用户：「板卡包现在跟工装到底还有哪些不同？赶快统一」）。bootloader 和工装固件的配置是在板子上量过的，是参照；板卡包逐项对齐，留下的不同必须说得出非这样不可的理由。取代 [HARDWARE-FACTS.md](../hardware/HARDWARE-FACTS.md) 原来写的「app 保持 480 MHz」、第 157 条里「app 不开 LSE」那半句，并按第 254 条的重开条件把板卡包的网口配置也对齐了。
+
+| 项 | 板卡包原来 | 现在（= bootloader / 工装） |
+|---|---|---|
+| 时钟树 | PLL1 从 HSI（片内 RC），480 MHz、电压档 0、flash 4 个等待周期；HCLK 240、各 APB 120 MHz | PLL1 从 HSE 25 MHz 晶振，M 2 N 64 P 2：400 MHz、电压档 1、2 个等待周期；HCLK 200、各 APB 100 MHz。LSE 在同一处按 `MEDIUMLOW` 起振 |
+| SDRAM 时钟 | HCLK / 2 = 120 MHz：tCK 8.3 ns（CL2 要 ≥ 10）、tRC 58.3（≥ 63）、tRAS 41.7（≥ 42）、tXSR 58.3 ns（≥ 64.5），超出芯片规格 | 100 MHz，各项都在规格内；时序参数本来就和 bootloader 一样，没动 |
+| 外设内核时钟 | SDMMC、SPI1–3 走 PLL1Q（192 MHz）；PLL2 从 HSI | SDMMC 走 PLL2R 50 MHz（PLL2 M 2 N 12 R 3，工装 SD 用的）；SPI1–3 改走 per_ck（64 MHz），PLL1Q 400 MHz 不接任何外设。USB HSI48 + CRS、ADC per_ck、串口 PCLK、FDCAN HSE、RNG HSI48、RTC LSE、FMC HCLK 本来就一样 |
+| MPU | 不开 | 开，三个区和 bootloader 的 `MPU_Config` 逐字一样：`0x60000000`–`0xBFFFFFFF` 禁止访问（挡住对空 FMC / QSPI 区的推测读），lwIP 堆 128 KB 不缓存，网口描述符 2 KB 共享不缓存。在开缓存之前设 |
+| 缓存、故障向量 | I-cache 开、D-cache 关（本来就一样）；MemManage / BusFault / UsageFault 都并进 HardFault | 缓存不变；三种故障各走自己的向量，和 bootloader 一样 |
+| 网口 | 收 / 发描述符 4 / 4、收包缓冲 12 个；TCP 窗口 3 个包、发送缓冲 4 个包；乱序包丢掉；`PBUF_POOL` 16 个（约 24 KB 白占）；发送原地等 DMA | 32 / 16、48 个；窗口和发送缓冲 44 个包（64240 字节），乱序队列每条连接最多 8 个；`PBUF_POOL` 0；发送不等 DMA（`eth_tx_nowait.c` 同一份代码）；链接脚本里描述符和缓冲池的位置和 bootloader 一样 |
+| RS485 方向 | 软件翻 `RS485_DIR`，`write()` 等最后一个字节发完才返回 | PD4 交给 USART2 当 DE（高有效，无提前 / 延后时间，USART 关着时下拉），`write()` 排队就返回 |
+| SD 卡 | 时钟分频 4；D0 上拉 | 分频 0（HAL 按卡的速度取最快：普通卡 25 MHz、高速卡 50 MHz）；D0 不上拉 |
+
+**留着不一样的**：每一条和理由都写在 `$TEST/tools/hwconfig_mirror.py` 的 `ALLOWED` 里，P2 每次跑完照列出来；没列的不同报红，列了却已经一样的也报红。主要几类：只有 app 用的外设（QSPI、I2C、SPI、LPUART1、USART1/6 的内核时钟）；中断优先级（两个镜像的中断各管各的，跳转时 bootloader 把 NVIC 全部清掉）；USB 产品名（让电脑的设备列表分得出 bootloader 和 sketch）；RS232 用 USART3 而不是 UART4（同两根线，UART4 归 `Serial4`）；KNX 接收只抓下降沿、两个定时器同一优先级（app 的链路层是一个状态机）；app 才有的 lwIP 功能（DNS、IGMP、更多 UDP 连接）和 lwIP 2.1.3 / 2.1.2。
+
+**检查**：P2（`$TEST/tools/check_mirror_sync.py`，镜像第 24 条）从两边源码逐项取值比较，SDRAM 另按 AS4C32M16SB 数据手册在各自的 SDRAM 时钟下核一遍；P5 全部例程编过。
+
+**代价**：CPU 慢六分之一（480 → 400 MHz）；SDRAM 读写跟着慢。AHB SRAM（SRAM1–3）多占约 57 KB（app 的变量不在那里），AXI SRAM 省约 22 KB。
+
+**什么情况下重开**：bootloader / 工装的某项配置改了（板卡包跟着改）；或有一项必须不同、写得出理由（加进 `ALLOWED`）。

@@ -165,6 +165,20 @@ Arduino core 不配这个脚，它停在复位默认值，而**模拟模式断�
 
 ⚠️ **R32 / R33 那两个 0Ω 不在 `FMC_D2/D3` 上**，它们在 32.768 kHz 晶振（`XTAL2`）那一路。`PD0`（U1 ball B12）和 `PD1`（ball C12）到 SDRAM 同样是直连。
 
+## SDRAM 时钟只能是 100 MHz
+
+FMC 从 HCLK 取时钟、二分频出 SDCLK。U6 `AS4C32M16SB-7BIN` 按 CL2 用，数据手册（Alliance Rev 1.4 表 16）给的下限和两种 HCLK 下现在的时序参数（`fmc.c` 和板卡包 `OpenPLC_SDRAM.cpp` 一样：tRC 7、tRAS 5、tXSR 7 个时钟，刷新计数 762）：
+
+| | 下限 | SDCLK 100 MHz（HCLK 200） | SDCLK 120 MHz（HCLK 240） |
+|---|---|---|---|
+| tCK（CL2） | 10 ns | 10 ns | **8.3 ns** |
+| tRC | 63 ns | 70 ns | **58.3 ns** |
+| tRAS | 42 ns | 50 ns | **41.7 ns** |
+| tXSR | 64.5 ns | 70 ns | **58.3 ns** |
+| 刷新间隔 (计数 + 1) × tCK | 64 ms / 8192 = 7.81 µs | 7.63 µs | 6.36 µs |
+
+所以 HCLK 只能是 200 MHz（或更低再重算时序）。2026-12-17 之前板卡包跑 HCLK 240 MHz，SDRAM 一直在规格外（[DECISIONS.md 第 267 条](../tables/DECISIONS.md)）。P2 在两边各自的 SDRAM 时钟下按上表核一遍。
+
 ## RTC 走 LSE，实测 180 s 不差秒
 
 2026-09-10 用户在 CubeMX 里改完并重新生成之后实测。决定在 [DECISIONS.md 第 36 条](../tables/DECISIONS.md)，重新生成后的必查项在 [CUBEMX-RULES.md](../build/CUBEMX-RULES.md)。RTC 走时校准只在 LSE 上才有意义。
@@ -193,7 +207,8 @@ Arduino core 不配这个脚，它停在复位默认值，而**模拟模式断�
 | 各档起振用时（实测） | 2026-11-03 板子 UID …0029：`LOW` / `MEDIUMLOW` / `MEDIUMHIGH` / `HIGH` 都是 130–132 ms，每档 2 次都起振、没有 `fallback`。四档几乎一样。数据手册 DS12110 Rev 11「LSE oscillator characteristics」（第 126 页）`tSU(LSE)` 只给典型 2 s、没有最大值，注明随晶振差很多；RM0433 只说 LSERDY 表示已稳定，没写固定等多少周期（2026-11-25 核对） | PortTool 晶振页 `rtc.lsemargin` |
 | 各档频率偏差（实测，对 HSE 量） | 同一块板：`LOW` −31.3、`MEDIUMLOW` −43.2、`MEDIUMHIGH` −60.4、`HIGH` −90.6 ppm，驱动档越高频率越低。`MEDIUMLOW` 连量 10 分钟（594 次）−43.35 到 −42.90 ppm，漂移 0.45 ppm。读数含 HSE 自己的误差 | PortTool 晶振页 `rtc.lsemargin`、`rtc.lsefreq` |
 | 两颗晶振对真实时间（实测） | 同一块板、`MEDIUMLOW`：RTC 对 NTP 时间快 **+44 ppm**（±10，量了 31 分钟），即 LSE 快约 44 ppm；与上一行合起来，HSE 快约 87 ppm。两颗都超出 ±20 ppm 的容差，方向都是偏快，和两组负载电容都比晶振要求的小对得上（这个因果没验证） | 一次性诊断脚本 `rtcdiag.py`（已删，见 `OpenPLC_PortsTestingTool` 提交 8122217），2026-11-03 |
-| 480 MHz | 只有 rev V 芯片能跑，且结温不超过 105 °C。板子 UID …0029 是 **rev V**（`DBGMCU_IDCODE` = `0x20036450`，REV_ID `0x2003`），app 保持 480 MHz | DS12110 Rev 10 第 22 页脚注；ST-Link 读回，2026-11-11 |
+| 480 MHz | 只有 rev V 芯片能跑，且结温不超过 105 °C。板子 UID …0029 是 **rev V**（`DBGMCU_IDCODE` = `0x20036450`，REV_ID `0x2003`）。2026-12-17 起 app 和 bootloader 一样跑 400 MHz（[DECISIONS.md 第 267 条](../tables/DECISIONS.md)），不再用到这一档 | DS12110 Rev 10 第 22 页脚注；ST-Link 读回，2026-11-11 |
+| 主时钟（bootloader、工装、app 三者相同） | PLL1 从 HSE：25 MHz / 2 × 64 / 2 = **400 MHz**，电压档 1，flash 2 个等待周期；HCLK 200 MHz，APB1–4 各 100 MHz（定时器 200 MHz）。SDMMC 走 PLL2R 50 MHz，USB 走 HSI48 + CRS，FDCAN 走 HSE | `$BOOT/Core/Src/main.c` `SystemClock_Config()`、板卡包 `variants/STM32H7xx/H743/generic_clock.c`；P2 逐项比 |
 | bootloader 设的 LSE 档、CRS（实测） | 同一块板复位备份域后 bootloader 起振：`RCC_BDCR` = `0x810B`，`LSEDRV` = `01`（rev V 的中低档）。bootloader 和 app 的 `CRS_CR` 都是 `CEN`、`AUTOTRIMEN` 置位，USB 连着时 TRIM 从 32 调到 33，`FECAP` 不超过 55（约 0.11%，USB 要求 ±0.25%） | ST-Link 读回，2026-11-11 |
 
 ## SRAM4 的 no-init 机制
@@ -481,7 +496,7 @@ CAN 两根信号跨板走 Upper Deck **J8 pin2（CAN_TXD_PB9）/ pin3（CAN_RXD_
 2. **`PI2 = RS485_EN` 在这块板上不存在。** 表里有，Bridge 板布到了 J2，但 UpperDeck 一根没接。**这是「xlsx 只说 MCU 侧」的典型例子。**
 3. **RS485 两根信号有两套标签。** xlsx 叫 `RS485_TX`（PD5）/ `RS485_RX`（PD6）；网表叫 `RS485_DI_PD5` / `RS485_RO_PD6`。同一条网，看哪份文件用哪个名。
 
-**RS485 的方向脚 PD4 可以交给 USART 硬件管。** PD4 一根线同时接 SP3485 的 DE 和 /RE（网表 `netlist.ipc:497-498`），而 PD4 的 AF7 正是 `USART2_DE`：配成复用、用 `HAL_RS485Ex_Init` 初始化后，USART 从第一个字节的起始位拉高、到最后一个停止位结束拉低，不用软件翻脚、也不用等发完。工装固件 0.19.0 起这样用（`$BOOT/TestCase/common/port_rs485.c`，[决策 254](../tables/DECISIONS.md)）；板卡包的 `RS485Serial` 还是软件翻 `RS485_DIR`。
+**RS485 的方向脚 PD4 可以交给 USART 硬件管。** PD4 一根线同时接 SP3485 的 DE 和 /RE（网表 `netlist.ipc:497-498`），而 PD4 的 AF7 正是 `USART2_DE`：配成复用、用 `HAL_RS485Ex_Init` 初始化后，USART 从第一个字节的起始位拉高、到最后一个停止位结束拉低，不用软件翻脚、也不用等发完。工装固件 0.19.0 起这样用（`$BOOT/TestCase/common/port_rs485.c`，[决策 254](../tables/DECISIONS.md)），板卡包的 `RS485Serial` 2026-12-17 起也这样用（[决策 267](../tables/DECISIONS.md)）。
 
 ### xlsx 有、这份文档以前没记过的脚
 

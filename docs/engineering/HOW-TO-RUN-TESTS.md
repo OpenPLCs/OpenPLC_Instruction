@@ -258,7 +258,7 @@ python tools/check_version_sync.py       # 在 $TEST 下
 python tools/check_mirror_sync.py        # 在 $TEST 下
 ```
 
-`$PROD/docs/repo/ARCHITECTURE.md` 列出的跨仓镜像代码，各仓库没有共享构建系统，一侧改了另一侧不会报错，只会在运行时表现成不相关的症状。比的不是整份文件（C++ 侧有 `extern "C"`，两边 API 也不一样），是**每一项一个语义锚点**——只要求锚点一致。**没被检查覆盖的锚点会在输出末尾点名列出**，全绿不代表全覆盖。对应 **CHK-B2**。退出码：0 全部锚点一致，1 至少一处分叉，2 缺文件。
+`$PROD/docs/repo/ARCHITECTURE.md` 列出的跨仓镜像代码，各仓库没有共享构建系统，一侧改了另一侧不会报错，只会在运行时表现成不相关的症状。比的不是整份文件（C++ 侧有 `extern "C"`，两边 API 也不一样），是**每一项一个语义锚点**——只要求锚点一致。**没被检查覆盖的锚点会在输出末尾点名列出**，全绿不代表全覆盖。硬件配置那一节（镜像第 24 条）逐项比 bootloader / 工装和板卡包的取值：不同的报红，除非检查脚本 `$TEST/tools/hwconfig_mirror.py` 的 `ALLOWED` 里写了理由（这些在输出末尾逐条连理由列出）；`ALLOWED` 里列着、两边却已经一样的也报红；SDRAM 另按数据手册在各自的时钟下核一遍。对应 **CHK-B2**。退出码：0 全部锚点一致，1 至少一处分叉，2 缺文件。
 
 ### P3 · core live 与 git 仓库一致
 
@@ -398,7 +398,7 @@ python tools/upload_and_watch.py --bin <build>/RAM_Speed.ino.bin --key <板子�
 | 区域 | DTCM `0x20000000`（链接脚本不往这放东西，整块 128 KiB 可用）、AXI SRAM（`.bss` 里 256 KiB 数组）、SDRAM（`SDRAM.allocUninitialized()` 256 KiB） |
 | 操作 | 32 位顺序写、32 位顺序读（求和并校验）、`memcpy`（前半拷到后半，`bytes` 是拷的字节数）；都用 DWT 周期计数，5 次取最快 |
 | cache | 关一遍、开一遍，跑完恢复开机状态；开 cache 期间屏蔽网口中断，结果在 cache 恢复后再打 |
-| 读结果要知道 | `memcpy` 是工具链的 newlib-nano 版（`--specs=nano.specs`），反汇编看是逐字节拷。板卡包构建 D-cache 关（`boards.txt` 的 `-DD_CACHE_DISABLED`，`cores/arduino/main.cpp` 的 `premain()`），I-cache 开；app 不配 MPU，bootloader 跳转前关掉了它（`$BOOT` `IAPServer/IAP_server.c` 的 `server_jump_to_app()`），所以 SDRAM `0xC0000000` 落在 ARMv7-M 默认内存映射的 Device 区，开 D-cache 也不缓存它 —— 以 `INFO mpu_ctrl` 的实测为准 |
+| 读结果要知道 | `memcpy` 是工具链的 newlib-nano 版（`--specs=nano.specs`），反汇编看是逐字节拷。板卡包构建 D-cache 关（`boards.txt` 的 `-DD_CACHE_DISABLED`，`cores/arduino/main.cpp` 的 `premain()`），I-cache 开；bootloader 跳转前关掉 MPU（`$BOOT` `IAPServer/IAP_server.c` 的 `server_jump_to_app()`），2026-12-17 起 app 在 `premain()` 里按 bootloader 的三个区重设（[决策 267](../tables/DECISIONS.md)），三个区都不盖 `0xC0000000`，所以 SDRAM 仍落在 ARMv7-M 默认内存映射的 Device 区，开 D-cache 也不缓存它 —— 以 `INFO mpu_ctrl` 的实测为准（2026-10-14 那次的数是 app 不开 MPU、480 MHz 时量的） |
 
 ### T3-03 · 用户的 `RS232` 不被别的 UART 抢（需求 R3-05）
 

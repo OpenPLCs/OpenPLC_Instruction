@@ -199,7 +199,7 @@ python host/renode/fixture.py --serve --panel   # Renode 一直开着，并起�
 | 补什么 | 不补会怎样 |
 |---|---|
 | `cpu PerformanceInMips 10` | 默认 100 MIPS 时这台电脑跑固件比真实时间慢约 7 倍，PortTool 的超时全按真实时间算，一条慢命令之后的命令连着超时 |
-| TIM6 预分频按 64/200 折算（写寄存器前的钩子，`$TEST/host/renode/run.py` 的 `TIM6_SCALE_HOOK`，bootloader 的 Renode 用例 T1-27、T1-37、T3-05、T3-11、T1-41 共用同一个，不是各抄一份） | HAL 节拍是 TIM6；固件按 PLL 配出的 200 MHz 定时器时钟设预分频，Renode 的时钟树停在 64 MHz HSI，节拍只有 0.32 kHz，`HAL_Delay` 全部慢三倍。套上折算后开机窗口就是真实的 ~2 s 而不是三倍长，几个 bootloader 用例的 `RUN_SECONDS` / `BOOT_S` 随之缩短、用时变短 |
+| RCC 模型的 HSE 设成板上的 25 MHz（`$TEST/host/renode/plc_h743.repl` 的 `rcc` / `hseFrequency`，bootloader 和 app 的 Renode 用例 T1-27、T1-37、T3-05、T3-11、T1-41 共用这一份平台） | Renode 的 RCC 模型按固件写的 PLL 配置推算定时器时钟和 SysTick，默认按 8 MHz HSE 算：TIM6 只有 64 MHz 而不是 200 MHz，HAL 节拍慢三倍多，`HAL_Delay` 和开机窗口全都拉长。2026-12-17 之前是在写 TIM6 预分频前按 64/200 折算，设对 HSE 之后不用了 |
 | VREFBUF 读成「已使能、已就绪」 | 就绪位永远不置，AI / AO / 温度拒绝开始 |
 | ADC3 的 VREFINT（通道 19）改走通道 18，并给 1.212 V 和出厂校准字 | ADC 模型只有通道 0–18，采通道 19 时 Renode 直接崩溃退出；改走后固件算出 vdda = 2500 mV |
 | LAN8742A PHY | `eth.link` 在 MDIO 上找不到 PHY |

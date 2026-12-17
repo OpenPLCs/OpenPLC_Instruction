@@ -66,7 +66,7 @@ CAN / KNX / SD 的硬件层已改成调一次就返回的函数（[决策 87](..
 | `T4-11` | `R4-01` | **真板网口满速，其他会话同时开着也不掉** | 板上工装固件 ≥ 0.19.0，网线接到有 DHCP 的网络；先单独测、再开着另外 12 个不要对端的会话测，每遍下载、上传、回送各一次：三个速率都 ≥ 9 MB/s，回送丢 0、错 0，帧里「最长多久没处理网口」`eth_wait_max_us` ≤ 4000 µs（[决策 254](../tables/DECISIONS.md)） | `$PORTTOOL` 里 `go run ./TestCase/board/ethload --port COMx`；见 [HOW-TO-RUN-PORTTOOL-TESTS.md](../engineering/HOW-TO-RUN-PORTTOOL-TESTS.md)「真板网口满速」 | 真板，约 1.5 分钟。测不到对端端口收发对不对（只看它们占不占主循环）、KNX 整帧发送、直连网线和别的交换机 | ✅ 2026-12-13 |
 | `T4-12` | `R4-01` | 工装 **KNX 发送位引擎和收帧层**（`$BOOT/TestCase/KNX/knx_test.c`） | 真的 `knx_test.c` 对 1 µs 一步的 TIM12 PWM / TIM1 捕获模型：一帧报文发出去只有它的逻辑 0 脉冲，个个 35 µs、从位边界起，中断晚到 40 µs 也一样（CCR1 预装载，中断只排下一个位周期）；长度对不上的坏帧在总线静下来处结束，后面的 ACK 和下一帧各自完整出来；正常帧、ACK、背靠背的帧照常；自己发的报文经干净的回环收回来校验通过；`knx.edges` 每个单脉冲只有一对边沿；`knx.hist` 在干净回环上中断晚到 25 µs 也 0 丢、脉宽全 35 µs、延迟全是回环自己的（发送中断优先级高于捕获中断）；别人的脉冲不算进 TX→RX 延迟 | `$BOOT/tests`：`ctest --preset local -R T4-12` | 主机侧；测不到 STKNX 和光耦的真实波形（板子听自己发送时收线上实际是什么样），那由上板 `knx.edges` 和 KNX 高级窗口看 | ✅ |
 
-**共 6 条。**
+**共 12 条。**
 
 ¹ 判据贴着代码放在 `$PORTTOOL:TestCase/host/porttool_caps/PORTTOOL-CAPS-TEST.md`，**没有搬进文档仓**。
 

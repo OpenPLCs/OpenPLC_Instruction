@@ -644,6 +644,18 @@ python3 tools/reset_board_to_factory_state.py --check-only      # 只验证，�
 ⚠️ **要再现得自己制造一次备份域丢失。** core 自带 `resetBackupDomain()`
 （`$CORE_REPO/cores/arduino/stm32/backup.h`）能清整个域，不必拆电池。
 
+## 断电上电后板子起不来：上电监视（没有用例编号）
+
+工装镜像曾在断电再上电后卡死在 HardFault（BOR 停在出厂的 0 档，改成 3 档后没再复现，见 [BOOT-SEQUENCE.md](../modules/M1/BOOT-SEQUENCE.md)「开机检查欠压复位」）。要数「断电上电 N 次都起来了没有」时用 `python $TEST/tools/run_power_cycle_watch.py [--uid <BOARD_UID>]`：人反复断开、接通板子的 24 V，Ctrl+C 结束。
+
+| 看什么 | 怎么判 |
+|---|---|
+| 上电、断电 | ST-Link 量到的目标电压：> 2 V 算上电，< 1 V 算断电（这是唯一说「电」而不是说软件的信号） |
+| 起来了 | 上电后 6 s（`--up-s`）内板子的 USB 口按 VID/PID 和 `BOARD_UID` 推出的序列号出现 |
+| 没起来 | 不停核地经 SWD 读 DHCSR（第 19 位 S_LOCKUP）、CFSR、HFSR、BFAR，打出 SRAM4 开机日志最后几行，AXI SRAM 0x24000000 起 8 KiB 存进临时文件，再经 NRST 复位，等下一次上电 |
+
+前提：板子接 ST-Link，PortTool 关掉（它轮询同一个探针）；板上镜像要开机就起 USB（工装固件 ≥ 0.18.11 是这样）。**每次上电都起来才算过**。
+
 ## 未覆盖
 
 还没有用例的需求和每条的状态在 [STATUS.md](../tables/STATUS.md)。

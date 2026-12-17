@@ -12,9 +12,9 @@
 | `$CORE_REPO` | P3、P4、P5、P15、P19、T2-21、T3-07、T3-08、T3-09、T3-10、T3-12、T3-22、T3-24、T3-25 | `python tests/selfcheck.py`（`--full` 加上约 45 分钟的 P5） |
 | `$TOOL` | T1-15、T1-35、T1-19 / T1-20 | `python tests/selfcheck.py` |
 | `$PORTTOOL` | T4-01、T4-02、T4-04、T4-05（T4-03 在 WSL 里另跑，见 [HOW-TO-RUN-PORTTOOL-TESTS.md](HOW-TO-RUN-PORTTOOL-TESTS.md)） | `TestCase/test.sh all`（`quick` 跳过浏览器那步） |
-| `$TEST` | 契约（P1、P2、P11、P20、P21）、bootloader 替身上的整机用例（T1-18 等，见下文「主机侧测试」）、Renode（T1-37、T1-27、T3-05、T3-11、T4-10）、`$PORTTOOL` 的 T4-01 和 T4-05（要在主机上编固件，`go test ./...` 跳过它们）、`$ETSPROD` 的 T3-23、`TestCase.exe`、上板脚本、T1-34 | `python tools/selfcheck.py`（`--quick` 跳过慢的；上板脚本不进自检） |
+| `$TEST` | 契约（P1、P2、P11、P20、P21、P22）、bootloader 替身上的整机用例（T1-18 等，见下文「主机侧测试」）、Renode（T1-37、T1-27、T3-05、T3-11、T4-10）、`$PORTTOOL` 的 T4-01 和 T4-05（要在主机上编固件，`go test ./...` 跳过它们）、`$ETSPROD` 的 T3-23、`TestCase.exe`、上板脚本、T1-34 | `python tools/selfcheck.py`（`--quick` 跳过慢的；上板脚本不进自检） |
 | `$ETSPROD` | T3-23（`$TEST` 的 selfcheck 也跑它） | `python -m unittest discover tests` |
-| `$PROD` | 文档检查 P7、P8、P9、P12、P13、P14、P18 | `python tools/check_docs.py` |
+| `$PROD` | 文档检查 P7、P8、P9、P13、P18 | `python tools/check_docs.py` |
 
 **每个入口跑完都在自己仓的 `Output/selfcheck/<日期-时间>.json` 留一份结果**（五个仓同一个位置，不进 git，各留最近 30 份）：各步 PASS / FAIL / SKIP、每步覆盖的用例号、跑的时候读到的各仓提交号（工作区有改动的带 `+dirty`）。`$BOOT` 的 ctest 由 `tests/CMakeLists.txt` 写进构建目录的 `CTestCustom.cmake` 在跑前跑后自动写，不用另跑命令。P7 读这五处（见下文 P7）。
 
@@ -215,7 +215,7 @@ python tests/examples_build/build.py --only SDRAM  # 只挑一个库
 
 | 编号 | 跑什么 | 查什么 | 在哪个自检里 |
 |---|---|---|---|
-| `P1` | `$TEST/tools/check_version_sync.py` | 固件版本号三处一致 | ✅ `$TEST` |
+| `P1` | `$TEST/tools/check_version_sync.py` | 固件版本号三处一致，工装固件版本号四处一致 | ✅ `$TEST` |
 | `P2` | `$TEST/tools/check_mirror_sync.py` | 跨仓镜像（清单见 ARCHITECTURE.md「跨仓镜像的代码」） + RTC 备份寄存器占用 | ✅ `$TEST` |
 | `P3` | `$CORE_REPO/tests/check_core_sync.py` | `$CORE_LIVE` 与 git 仓库一致 | ✅ `$CORE_REPO` |
 | `P4` | `$CORE_REPO/tests/variant_check/build.py` | Arduino 变体头的编译期断言 | ✅ `$CORE_REPO` |
@@ -232,6 +232,7 @@ python tests/examples_build/build.py --only SDRAM  # 只挑一个库
 | `P19` | `$CORE_REPO/tests/check_no_sector15_writes.py` | **core 里没有代码写扇区 15** —— 扫 `$CORE_REPO` 的 `cores/`、`libraries/`、`variants/`，见到 `0x081E0000`、`FLASH_SECTOR_7` 与 `FLASH_BANK_2` 同文件、或 `FLASH_SECTOR_TOTAL - 1` 就报红；`FLASH_EraseInitTypeDef` 变量没设 `VoltageRange` 也报红（残值会把扇区擦除变成整 bank 擦除）。扇区 15 只有 bootloader 能写，见 [BOOTLOADER-PROJECT-LAYOUT.md](../build/BOOTLOADER-PROJECT-LAYOUT.md)「Flash 分区」 | ✅ `$CORE_REPO` |
 | `P20` | `$TEST/tools/check_golden_vectors.py` | `$BOOT` 提交的 `golden_vectors.h` 和出货 IAPTool 现在生成的同一结构 | ✅ `$TEST` |
 | `P21` | `$TEST/tools/check_port_specs.py` | 端口指标表 `$PORTTOOL/src/ptspec/port-specs.json` 和说明 [PORT-SPECS.md](../tables/PORT-SPECS.md) 的键一一对应 | ✅ `$TEST` |
+| `P22` | `$TEST/tools/check_repo_hygiene.py` | 每个仓提交的文件：没有控制字符、本机才对的值、临时文件引用、带 CR 的 shell 脚本、编辑器残留、断掉的相对链接 | ✅ `$TEST`，也在各仓的提交钩子里 |
 
 ⚠️ **这张表和 `$TOOL`、`$TEST` 两个 `selfcheck.py` 的 `CATALOG` 由 `P7` 对账。**
 **新加一个步骤要同时动三处** —— `CATALOG`、这张表、以及模块文档里引用它的那条需求；
@@ -247,7 +248,9 @@ python tests/examples_build/build.py --only SDRAM  # 只挑一个库
 python tools/check_version_sync.py       # 在 $TEST 下
 ```
 
-比对 bootloader（`Core/Inc/IAP_config.h` 的 `OPENPLC_FW_VERSION`）、Arduino core（`boards.txt` 的 `build.fw_version`）、`RELEASE-NOTES.md` 最新的版本标题——三处本来毫无关联，各改各的。对应发版检查单 **CHK-B1**。退出码：0 三处一致，1 有分叉，2 缺文件。
+比对 bootloader（`Core/Inc/IAP_config.h` 的 `OPENPLC_FW_VERSION`）、Arduino core（`boards.txt` 的 `build.fw_version`）、`RELEASE-NOTES.md` 最新的版本标题——三处本来毫无关联，各改各的。对应发版检查单 **CHK-B1**。
+
+工装固件的版本号同样比：`$BOOT/TestCase/porttool/porttool.c` 的 `PORTTOOL_VERSION`、第 6 步 demo 的 `$PORTTOOL/src/fixturedemo/FixtureDemo/fixture_proto.h` 的 `FX_PROTOCOL_VERSION`、PortTool 自己的版本（`$PORTTOOL/src/cmd/porttool/main.go`）和本包配的工装版本（`$PORTTOOL/src/ptship/ptship.go` 的 `FixtureVersion`）四处必须相同（决策 120、258）。`$PORTTOOL` 没 clone 时这一半报 SKIP。退出码：0 一致，1 有分叉，2 缺文件。
 
 ### P2 · 跨仓镜像没分叉
 
@@ -327,6 +330,26 @@ python tools/check_port_specs.py          # 在 $TEST 下
 ```
 
 判据的数只在 `$PORTTOOL/src/ptspec/port-specs.json`（编进 PortTool），每个键判什么、依据、签没签字写在 [PORT-SPECS.md](../tables/PORT-SPECS.md)（决策 255）。两个仓、没有共享构建，一边加了键另一边不会报错，所以这里比：表里每个键在说明的键列里正好出现一次，说明里没有表里没有的键。方案和 PortTool 自己的代码不写数字、每个键都有人用，由 `$PORTTOOL` 的 `go test ./src/ptspec/` 查。退出码：0 对得上，1 对不上，2 少文件。
+
+### P22 · 每个仓提交的文件换台电脑照样成立
+
+```
+python tools/check_repo_hygiene.py                 # 在 $TEST 下；扫旁边每个 OpenPLC_* 仓
+python tools/check_repo_hygiene.py --repo ../X     # 只扫这几个仓（各仓的提交钩子这样调）
+```
+
+只读 git 跟踪的文件（加上已经 `git add` 的）。六条，每条报出来的行以它的标签开头：
+
+| 标签 | 判据 |
+|---|---|
+| `control-char` | 文本文件里除了 TAB、CR、LF 没有别的控制字符（`0x00`–`0x1F`、`0x7F`）。前 8000 字节里有 NUL 的算二进制，不查。要用就写转义（`"\u0001"`） |
+| `machine-value` | 没有具体某个用户的家目录（`<盘符>:\Users\<名字>`、`/c/Users/<名字>`、`/home/<名字>`、`/Users/<名字>`，`you`、`<user>`、`%USERNAME%` 这类占位不算）、工作区的绝对位置、本机的登录名和机器名，也没有本机生成的配置里的任何一个值：`$TEST/config/machine.py` 的路径和 `BOARD_UID`、`$PORTTOOL/tools/local.json` 的路径、`$PORTTOOL/Output/bin/<平台>/stlink_swd.json` 记着的 ST-Link 序列号。例外：专门在标准安装位置里找工具的代码（`$TEST/tools/init_machine.py`、`$PORTTOOL/tools/ptbuild/local.go`、`$PORTTOOL/src/stlink/stlink.go`、`$PORTTOOL/tools/delivery/start.cmd`），以及测试数据（`*_test.go`、`test_*.py`、黄金文件）里抓下来的真序列号 |
+| `scratch-cite` | `.md`、`.txt` 不引用临时目录里的东西：`TMP/` 或 `.scratch/` 后面再跟一层目录或一个文件名就算。只写「临时文件，不进 git」 |
+| `line-ending` | `.sh` 和 `#!` 开头的文件在仓库里是 LF；`.gitattributes` 写了 `eol=lf` 的文件，工作区里那份也是 LF |
+| `leftover` | 不跟踪 `*.bak`、`*.orig`、`*.rej`、`*.swp`、`*~`、`- Copy`、`(1).`、`.DS_Store`、`Thumbs.db`、`desktop.ini` |
+| `dead-link` | `.md` 里的相对链接（代码块和反引号里的不算）指向的文件存在。指向已经停用的旧仓的链接是历史，不算 |
+
+第三方代码（`$BOOT` 的 `Drivers/`、`Middlewares/`、vendored 的 FatFs 和 micro-ecc，板卡包的 `system/`、`CI/`、`cmake/` 和上游库，`OpenPLC_Arduino_Tool` 整个仓）不归我们改，`machine-value`、`scratch-cite`、`dead-link` 不查它们；控制字符、换行、残留照查。退出码：0 干净，1 至少一处违规（逐条列出 `标签 仓/文件:行`），2 不是 git 仓。
 
 ## 测试从哪读板子的输出（决策 147 落地后）
 

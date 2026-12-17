@@ -52,8 +52,8 @@
 | [M2 归属与信任](../modules/M2-ownership.md) | 4 | 3 | 1 | | | ✅ |
 | [M3 应用运行环境](../modules/M3-app-runtime.md) | 26 | 16 | 9 | 1 | | ✅ |
 | [M4 产线工装](../modules/M4-production-fixture.md) | 4 | 2 | 1 | | 1 | ⚠️ `R4-02` ❌ |
-| [工程约束](../engineering/README.md) | 9 | 9 | | | | ✅ |
-| **合计 89 条** | | **74** | **13** | **1** | **1** | |
+| [工程约束](../engineering/README.md) | 10 | 10 | | | | ✅ |
+| **合计 90 条** | | **75** | **13** | **1** | **1** | |
 
 ⚠️ 另外两条（`C13` 产线发唯一密钥、`C14` flash 写保护 WRP）**2026-09-04 定了不做**，去处是 [DEFERRED-DESIGNS.md](DEFERRED-DESIGNS.md)，不进功能表。
 

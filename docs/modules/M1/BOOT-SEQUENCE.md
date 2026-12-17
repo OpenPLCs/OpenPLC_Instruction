@@ -46,7 +46,7 @@ Phase 1 里先过开机窗口（系统指示灯快闪那 2 秒，`main.c` 的 `b
 ## 输出一开机就置 0，一直保持到 sketch 接管（决策 81）
 
 `main()` 的第一批语句：先锁存复位原因，紧接着 `safe_outputs_init()`（`$BOOT/IAPServer/safe_outputs.c`）把
-DO1–DO8 置 0、AO 的 PA4 / PA5 拉低（AO 0 mA）、KNX 发送脚 PB14 拉低（悬空时 STKNX 一直从总线抽流，见 [HARDWARE-FACTS.md](../../hardware/HARDWARE-FACTS.md)「KNX 接口」）。继电器 RY1–RY6 由 `MX_GPIO_Init()` 置 0，开机不再动（决策 71）。
+DO1–DO8 置 0、AO 的 PA4 / PA5 拉低（AO 0 mA）、KNX 发送脚 PB14 驱动为高（总线空闲电平：PB14 低有效，见 [HARDWARE-FACTS.md](../../hardware/HARDWARE-FACTS.md)「KNX 接口」）。继电器 RY1–RY6 由 `MX_GPIO_Init()` 置 0，开机不再动（决策 71）。
 
 | 选这个位置的理由 | |
 |---|---|
@@ -116,7 +116,7 @@ bootloader 开机先读走并清掉 `RCC->RSR`，app 再读它就是空的。所
 
 ## 故障停机（决策 208）
 
-`$BOOT/IAPServer/fault_stop.{c,h}`（板卡包 `cores/arduino/stm32/` 同一份）：关中断；DO1–DO8、AO1 / AO2 的 VIN、KNX_TX 和继电器 RY1–RY6 都配成推挽输出拉低；LED3（PE2）亮约 0.2 s、灭约 1.8 s 循环，用 SysTick 查询计时（不开它的中断），时钟取 `SystemCoreClock`，不在 8–480 MHz 之间就按 HSI 64 MHz。只动寄存器，不靠 HAL、`.data` 之外的东西，`main()` 之前出故障也能用。
+`$BOOT/IAPServer/fault_stop.{c,h}`（板卡包 `cores/arduino/stm32/` 同一份）：关中断；DO1–DO8、AO1 / AO2 的 VIN 和继电器 RY1–RY6 都配成推挽输出拉低，KNX_TX 推挽输出拉高（总线空闲）；LED3（PE2）亮约 0.2 s、灭约 1.8 s 循环，用 SysTick 查询计时（不开它的中断），时钟取 `SystemCoreClock`，不在 8–480 MHz 之间就按 HSI 64 MHz。只动寄存器，不靠 HAL、`.data` 之外的东西，`main()` 之前出故障也能用。
 
 ## 交接记录为什么放 SRAM4，不放 RTC 备份寄存器
 
